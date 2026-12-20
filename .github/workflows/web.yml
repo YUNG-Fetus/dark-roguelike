@@ -1,0 +1,61 @@
+# Builds the game for the web and publishes it with GitHub Pages.
+# Every time something lands on `main`, the game is rebuilt (about 2 minutes)
+# and the same link shows the new version: just refresh the page.
+name: Web build
+
+on:
+  push:
+    branches: [main]
+  pull_request:          # on pull requests we only check that the export works
+  workflow_dispatch:     # lets you start a build by hand from the Actions tab
+
+env:
+  GODOT_VERSION: "4.8-stable"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot and its export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}
+          curl -sSL -o godot.zip  $base/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          curl -sSL -o tpl.tpz    $base/Godot_v${GODOT_VERSION}_export_templates.tpz
+          unzip -q godot.zip
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          unzip -q tpl.tpz -d tpl
+          mv tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}/
+
+      - name: Export the web build
+        run: |
+          mkdir -p build/web
+          ./Godot_v${GODOT_VERSION}_linux.x86_64 --headless --import || true
+          ./Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release Web build/web/index.html
+          test -f build/web/index.html
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

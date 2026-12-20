@@ -1,0 +1,932 @@
+extends Node2D
+## One auto-battle. The hero fights on their own; the player just watches.
+##
+## How it is put together:
+##   * The arena is 320x180 "arena pixels". The Battle node is scaled 3x in
+##     battle.tscn, so it fills the 960x540 screen and the pixels look chunky.
+##   * Everything (hero, enemies, arrows, blood) is a plain Dictionary in an
+##     Array. Every frame _process() moves things, then _draw() paints them.
+##   * The child "Overlay" node is scaled back down to 1x so text stays sharp.
+##     We draw the HUD and damage numbers on it in _draw_overlay().
+##
+## SCRIPTED MOMENTS (the grimdark part):
+##   * Execution:  when the hero is much stronger than the fight (or one hit
+##     kills with lots to spare) the enemy is beheaded: slow motion, the head
+##     flies off, blood fountains from the neck and the body drops.
+##   * Stagger:    when the hero is outmatched, a heavy hit knocks them back,
+##     makes them reel and sprays blood.
+##   * Defeat:     at 0 HP the hero collapses, the dead close in, the screen
+##     goes red then black.
+## All of these are placeholders. Real animation frames come later
+## (see ART_WISHLIST.md).
+
+## Emitted once the fight is over. main.gd listens for this.
+signal finished(won: bool)
+
+const ARENA := Vector2(320, 180)
+const HERO_HOME := Vector2(60, 100)
+const BLOOD := [Color("8a0f0f"), Color("b01818"), Color("5a0808"), Color("c42020")]
+
+## Matchup thresholds. Above OVERPOWERED kills often become executions,
+## below OUTMATCHED hits often stagger the hero. GUESSES: tune by feel.
+## Enemy sprites are drawn this much bigger so they stand next to the 24px hero.
+const ENEMY_SCALE := 1.6
+
+const OVERPOWERED := 1.6
+const OUTMATCHED := 0.7
+
+var kind := "battle"          # "battle", "elite" or "boss"
+var queue: Array = []         # enemies still waiting to spawn
+var enemies: Array = []
+var shots: Array = []         # hero arrows and bolts
+var enemy_shots: Array = []
+var particles: Array = []     # sparks, blood drops, bone dust
+var decals: Array = []        # blood on the floor (stays for the whole fight)
+var corpses: Array = []       # headless bodies
+var heads: Array = []         # flying (then resting) heads
+var effects: Array = []       # rings, sword slashes, loot beams, lightning
+var texts: Array = []         # floating damage numbers
+
+var hero := {}
+var stats := {}
+var matchup := 1.0
+var game_speed := 1.0
+var spawn_timer := 0.0
+var gold_earned := 0
+var drops := 0
+var shake := 0.0
+var slowmo := 0.0             # seconds of slow motion left
+var slowmo_cooldown := 0.0
+var stagger_cooldown := 0.0
+var red_flash := 0.0
+var defeat_time := -1.0       # >= 0 while the defeat scene plays
+var win_time := -1.0          # >= 0 while we linger after winning
+var banner_text := ""
+var banner_color := Color.WHITE
+var banner_life := 0.0
+var over := false
+
+var floor_texture: Texture2D
+var vignette: Texture2D
+@onready var overlay: Node2D = $Overlay
+
+
+## Called by main.gd right after the battle is added to the scene.
+func start(battle_kind: String) -> void:
+	kind = battle_kind
+	Run.refresh()
+	stats = Run.stats
+	var st := Run.stage
+
+	# Build the list of enemies for this fight.
+	var count := 6 + 2 * st
+	if kind == "elite":
+		count = 5 + 2 * st
+	elif kind == "boss":
+		count = 16
+	for i in count:
+		var type := "skeleton"
+		var r := randf()
+		if st >= 1 and r < 0.28:
+			type = "bat"
+		if st >= 2 and r > 0.74:
+			type = "cultist"
+		if st >= 3 and r > 0.9:
+			type = "brute"
+		queue.append({"type": type})
+	if kind == "elite":
+		for i in 2:
+			queue.append({"type": ["brute", "skeleton", "cultist"].pick_random(), "elite": true})
+	if kind == "boss":
+		queue.push_front({"type": "boss", "elite": true, "boss": true})
+
+	hero = {"pos": HERO_HOME, "cooldown": 0.0, "swing": 0.3, "facing": 1.0, "orbit": 0.0,
+		"nova": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO}
+	matchup = _calc_matchup()
+	if matchup >= OVERPOWERED:
+		_banner("They are no match for you", Color("e0a43a"))
+	elif matchup <= OUTMATCHED:
+		_banner("You are outmatched", Color("ff4a3a"))
+	floor_texture = _make_floor()
+	vignette = _make_vignette()
+	overlay.draw.connect(_draw_overlay)
+
+
+## How strong the hero is compared to this fight. 1.0 = even.
+## Offense = how fast we kill a normal skeleton, defense = how many skeleton
+## hits we can take. GUESS: rough formula, tune it once the game is fun.
+func _calc_matchup() -> float:
+	var st := Run.stage
+	var offense: float = stats.dps / (10.0 * (1.0 + 0.22 * st))
+	var defense: float = stats.toughness / (5.0 * (1.0 + 0.09 * st))
+	var power := sqrt(offense * defense) / 3.6
+	match kind:
+		"elite": power /= 1.4
+		"boss": power /= 2.2
+	return power
+
+
+func matchup_label() -> String:
+	if matchup >= OVERPOWERED:
+		return "Overpowered"
+	if matchup <= OUTMATCHED:
+		return "Outmatched"
+	return "Even fight"
+
+
+# ===========================================================================
+# MAIN LOOP
+# ===========================================================================
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Keys 1, 2, 3 change the battle speed. Clicking cycles it.
+	if event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_1: game_speed = 1.0
+			KEY_2: game_speed = 2.0
+			KEY_3: game_speed = 3.0
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		game_speed = 1.0 if game_speed >= 3.0 else game_speed + 1.0
+
+
+func _process(delta: float) -> void:
+	if over:
+		return
+	var dt := delta * game_speed
+	if slowmo > 0.0:
+		slowmo -= delta
+		dt *= 0.25
+	slowmo_cooldown -= delta
+	stagger_cooldown -= dt
+	red_flash = max(0.0, red_flash - delta)
+	banner_life -= delta
+	shake = max(0.0, shake - delta)
+	# Screen shake: nudge the whole battle a little.
+	position = Vector2(randf_range(-3, 3), randf_range(-3, 3)) if shake > 0.0 else Vector2.ZERO
+
+	if defeat_time >= 0.0:
+		_defeat_step(dt, delta)
+	else:
+		_spawn_step(dt)
+		_hero_step(dt)
+		_shots_step(dt)
+		_skills_step(dt)
+		_enemies_step(dt)
+		_deaths_step()
+		_check_win(delta)
+	_effects_step(dt)
+	queue_redraw()
+	overlay.queue_redraw()
+
+
+func _check_win(delta: float) -> void:
+	if queue.is_empty() and enemies.is_empty():
+		if win_time < 0.0:
+			win_time = 0.0
+			_banner("Victory", Color("6fe07f"))
+		win_time += delta
+		if win_time > 1.2:   # linger a moment so you can admire the mess
+			over = true
+			finished.emit(true)
+
+
+# ===========================================================================
+# SPAWNING
+# ===========================================================================
+
+func _spawn_step(dt: float) -> void:
+	spawn_timer -= dt
+	if queue.is_empty() or spawn_timer > 0.0 or enemies.size() >= 14:
+		return
+	spawn_timer = max(0.3, 0.8 - 0.05 * Run.stage)
+	_spawn_enemy()
+	if Run.stage >= 3 and not queue.is_empty():
+		_spawn_enemy()
+
+
+func _spawn_enemy() -> void:
+	var o: Dictionary = queue.pop_front()
+	var d: Dictionary = GameData.ENEMIES[o.type]
+	var st := Run.stage
+	var is_boss: bool = o.get("boss", false)
+	var champion: bool = o.get("elite", false) and not is_boss
+	var hp: float = d.hp * (1.0 + 0.22 * st) * (3.0 if champion else 1.0)
+	# Enemies walk in from the right, top or bottom edge.
+	var pos := Vector2(ARENA.x + 8, randf() * ARENA.y)
+	match randi() % 3:
+		1: pos = Vector2(randf() * ARENA.x, -8)
+		2: pos = Vector2(randf() * ARENA.x, ARENA.y + 8)
+	if is_boss:
+		pos = Vector2(ARENA.x - 30, ARENA.y / 2)
+	enemies.append({
+		"type": o.type, "pos": pos, "hp": hp, "max_hp": hp,
+		"radius": d.radius * ENEMY_SCALE * (1.3 if champion else 1.0),
+		"elite": o.get("elite", false), "boss": is_boss,
+		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0),
+		"burn": 0.0, "chill": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
+		"phase": randf() * 6.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
+	})
+
+
+# ===========================================================================
+# HERO
+# ===========================================================================
+
+func _hero_step(dt: float) -> void:
+	var h := hero
+	h.invuln -= dt
+	h.swing = lerp(float(h.swing), 0.3, min(1.0, dt * 10.0))
+	h.pos += h.knock * dt
+	h.knock = h.knock.lerp(Vector2.ZERO, min(1.0, dt * 6.0))
+	if h.stun > 0.0:            # staggered: cannot move or attack
+		h.stun -= dt
+		return
+	h.tilt = lerp(float(h.tilt), 0.0, min(1.0, dt * 6.0))
+
+	# Simple AI: walk to the closest enemy until it is in range.
+	# Ranged weapons back away if something gets too close.
+	var target := _nearest(h.pos)
+	var dist := INF
+	var move: Vector2 = HERO_HOME - h.pos
+	if not target.is_empty():
+		dist = h.pos.distance_to(target.pos)
+		h.facing = 1.0 if target.pos.x >= h.pos.x else -1.0
+		move = Vector2.ZERO
+		if dist > stats.range + target.radius - 2.0:
+			move = target.pos - h.pos
+		elif stats.range > 40.0 and dist < stats.range * 0.35:
+			move = h.pos - target.pos
+	if move.length() > 2.0:
+		h.pos += move.normalized() * stats.move_speed * dt
+	h.pos = h.pos.clamp(Vector2(10, 28), Vector2(ARENA.x - 10, ARENA.y - 4))
+
+	h.cooldown -= dt
+	if not target.is_empty() and h.cooldown <= 0.0 and dist <= stats.range + target.radius + 3.0:
+		h.cooldown = stats.cooldown
+		h.swing = -1.3
+		_attack(target)
+
+
+func _attack(target: Dictionary) -> void:
+	var type: String = stats.weapon_type
+	if type == "sword" or type == "axe":
+		var is_axe := type == "axe"
+		effects.append({"kind": "slash", "pos": hero.pos + Vector2(hero.facing * 8, -10),
+			"facing": hero.facing, "life": 0.12, "big": is_axe})
+		# Hit the closest enemies in reach. The axe hits everything in reach.
+		var in_reach := enemies.filter(func(e): return e.pos.distance_to(hero.pos) < stats.range + e.radius + 2.0)
+		in_reach.sort_custom(func(a, b): return a.pos.distance_squared_to(hero.pos) < b.pos.distance_squared_to(hero.pos))
+		var hits := 0
+		for e in in_reach:
+			if not is_axe and hits >= stats.targets:
+				break
+			_strike(e)
+			hits += 1
+	else:
+		var is_staff := type == "staff"
+		var aim: float = (target.pos - hero.pos).angle()
+		for i in stats.targets:
+			var angle: float = aim + (i - (stats.targets - 1) / 2.0) * 0.18
+			shots.append({"pos": hero.pos, "vel": Vector2.from_angle(angle) * (115.0 if is_staff else 155.0),
+				"life": 1.2, "angle": angle, "staff": is_staff, "hit": []})
+
+
+## One hero hit on one enemy, with crits, burning, chilling and lifesteal.
+func _strike(e: Dictionary, mult := 1.0) -> void:
+	var dmg: float = stats.attack * stats.mult * mult * (1.0 + stats.dmg_pct) * randf_range(0.92, 1.08)
+	var color := Color.WHITE
+	if randf() < stats.crit:
+		dmg *= 1.0 + stats.crit_dmg
+		color = Color("ffe060")
+		if stats.powers.has("crit_burst"):
+			_burst(e.pos, dmg * 0.4)
+	_hurt(e, dmg, color)
+	if stats.burn > 0:
+		e.burn = 2.5
+	if stats.chill > 0:
+		e.chill = 2.0
+	if stats.lifesteal > 0.0:
+		_heal(dmg * stats.lifesteal)
+	if Run.evolutions.has("hellfire"):
+		_burst(e.pos, dmg * 0.4)
+	_spray(e.pos + Vector2(0, -e.radius), 3, 30.0, e.pos.y)
+
+
+func _hurt(e: Dictionary, dmg: float, color := Color.WHITE) -> void:
+	e.hp -= dmg
+	e.flash = 0.08
+	e.last_hit = dmg
+	_float_text(e.pos + Vector2(0, -e.radius * 2 - 4), str(roundi(dmg)), color)
+
+
+func _heal(amount: float) -> void:
+	Run.hp = min(stats.max_hp, Run.hp + amount)
+
+
+## A fiery explosion that hurts everything nearby.
+func _burst(pos: Vector2, dmg: float) -> void:
+	effects.append({"kind": "ring", "pos": pos, "radius": 22.0, "life": 0.25, "duration": 0.25, "color": Color("ff8a3a")})
+	_sparks(pos, Color("ff8a3a"), 10, 60.0)
+	for e in enemies:
+		if e.pos.distance_to(pos) < 24.0:
+			_hurt(e, dmg, Color("ff9a5a"))
+
+
+func _hit_hero(dmg: float, source := {}) -> void:
+	if hero.invuln > 0.0 or defeat_time >= 0.0:
+		return
+	hero.invuln = 0.25
+	dmg *= 1.0 - stats.armor / (stats.armor + 45.0)
+	Run.hp -= dmg
+	shake = max(shake, 0.1)
+	_spray(hero.pos + Vector2(0, -12), 6, 50.0, hero.pos.y)
+	_float_text(hero.pos + Vector2(0, -28), "-%d" % roundi(dmg), Color("ff5a4a"))
+	if stats.powers.has("thorns") and not source.is_empty():
+		_hurt(source, 6.0 * (1.0 + 0.25 * Run.stage), Color("b0ffb0"))
+	if Run.hp <= 0.0:
+		_begin_defeat()
+		return
+	# SCRIPTED MOMENT: stagger when a hit is heavy or the fight is lopsided.
+	var heavy: bool = dmg >= stats.max_hp * 0.12
+	if stagger_cooldown <= 0.0 and (heavy or (matchup <= OUTMATCHED and randf() < 0.35)):
+		_stagger(source)
+
+
+func _stagger(source: Dictionary) -> void:
+	stagger_cooldown = 3.5
+	hero.stun = 0.6
+	hero.tilt = -0.6
+	var away := Vector2(-hero.facing, 0)
+	if not source.is_empty():
+		away = (hero.pos - source.pos).normalized()
+	hero.knock = away * 110.0
+	slowmo = 0.3
+	red_flash = 0.35
+	shake = 0.25
+	_spray(hero.pos + Vector2(0, -12), 22, 90.0, hero.pos.y, away)
+	_float_text(hero.pos + Vector2(0, -36), "STAGGERED", Color("ff3030"), 12)
+
+
+# ===========================================================================
+# PROJECTILES AND SKILLS
+# ===========================================================================
+
+func _shots_step(dt: float) -> void:
+	for s in shots:
+		s.pos += s.vel * dt
+		s.life -= dt
+		if not Rect2(Vector2.ZERO, ARENA).has_point(s.pos):
+			s.life = 0.0
+		for e in enemies:
+			if s.life <= 0.0 or e.hp <= 0.0 or s.hit.has(e):
+				continue
+			if e.pos.distance_to(s.pos) < e.radius + 3.0:
+				s.hit.append(e)
+				_strike(e)
+				if s.staff:    # staff bolts splash
+					effects.append({"kind": "ring", "pos": s.pos, "radius": 16.0, "life": 0.2, "duration": 0.2, "color": Color("b080ff")})
+					for other in enemies:
+						if not is_same(other, e) and other.pos.distance_to(s.pos) < 18.0:
+							_hurt(other, stats.attack * stats.mult * 0.5 * (1.0 + stats.dmg_pct), Color("c0a0ff"))
+				if stats.powers.has("chain"):
+					_chain_lightning(e, s)
+				if not stats.powers.has("pierce"):
+					s.life = 0.0
+	shots = shots.filter(func(s): return s.life > 0.0)
+
+	for s in enemy_shots:
+		s.pos += s.vel * dt
+		s.life -= dt
+		if s.pos.distance_to(hero.pos + Vector2(0, -8)) < 7.0:
+			s.life = 0.0
+			_hit_hero(s.damage)
+	enemy_shots = enemy_shots.filter(func(s): return s.life > 0.0)
+
+
+func _chain_lightning(from: Dictionary, shot: Dictionary) -> void:
+	for i in 2:
+		var next := _nearest(from.pos, from)
+		if next.is_empty() or from.pos.distance_to(next.pos) > 50.0 or shot.hit.has(next):
+			return
+		effects.append({"kind": "line", "pos": from.pos, "to": next.pos, "life": 0.12, "color": Color("9fd0ff")})
+		_hurt(next, stats.attack * stats.mult * 0.5 * (1.0 + stats.dmg_pct), Color("9fd0ff"))
+		shot.hit.append(next)
+		from = next
+
+
+func _skills_step(dt: float) -> void:
+	# Warding Blades: blades orbit the hero and cut whatever they touch.
+	if stats.orbit_blades > 0:
+		hero.orbit += dt * 3.2
+		var radius := 24.0 if Run.evolutions.has("reaver") else 19.0
+		for i in stats.orbit_blades:
+			var blade: Vector2 = hero.pos + Vector2(0, -8) + Vector2.from_angle(hero.orbit + i * TAU / stats.orbit_blades) * radius
+			for e in enemies:
+				if e.orbit_cd <= 0.0 and e.pos.distance_to(blade) < e.radius + 4.0:
+					e.orbit_cd = 0.45
+					_hurt(e, stats.attack * (0.9 if Run.evolutions.has("reaver") else 0.6) * (1.0 + stats.dmg_pct), Color("9fd0ff"))
+					if Run.evolutions.has("reaver"):
+						_heal(1.0)
+	# Winter's Grasp: a frost nova every 4 seconds.
+	if Run.evolutions.has("winter"):
+		hero.nova += dt
+		if hero.nova >= 4.0:
+			hero.nova = 0.0
+			effects.append({"kind": "ring", "pos": hero.pos, "radius": 50.0, "life": 0.5, "duration": 0.5, "color": Color("8fd8ff")})
+			for e in enemies:
+				if e.pos.distance_to(hero.pos) < 50.0:
+					_hurt(e, stats.attack * 1.5 * (1.0 + stats.dmg_pct), Color("8fd8ff"))
+					e.chill = 3.0
+
+
+# ===========================================================================
+# ENEMIES
+# ===========================================================================
+
+func _enemies_step(dt: float) -> void:
+	for e in enemies:
+		var d: Dictionary = GameData.ENEMIES[e.type]
+		e.orbit_cd -= dt
+		e.flash -= dt
+		e.phase += dt * 6.0
+		e.cooldown -= dt
+		var speed: float = d.speed
+		if e.chill > 0.0:
+			e.chill -= dt
+			speed *= max(0.3, 1.0 - 0.2 * max(1, stats.chill) - (0.2 if Run.evolutions.has("winter") else 0.0))
+
+		var to_hero: Vector2 = hero.pos - e.pos
+		var dist := to_hero.length()
+		var dir := to_hero.normalized()
+		if e.type == "bat":   # bats flutter
+			dir += Vector2(cos(e.phase), sin(e.phase * 1.3)) * 0.5
+		var shoot_range: float = d.get("shoot_range", 0.0)
+		if shoot_range > 0.0:
+			if dist < shoot_range * 0.55:
+				dir = -dir          # too close, back off
+			elif dist < shoot_range * 0.9:
+				dir = Vector2.ZERO  # good spot, stand and shoot
+		if dist > e.radius + 4.0 or dir != Vector2.ZERO:
+			e.pos += dir * speed * dt
+		# Once inside the arena, stay inside it.
+		if Rect2(8, 10, ARENA.x - 16, ARENA.y - 14).has_point(e.pos):
+			e.entered = true
+		if e.entered and not e.boss:
+			e.pos = e.pos.clamp(Vector2(8, 10), Vector2(ARENA.x - 8, ARENA.y - 4))
+
+		if e.burn > 0.0:
+			e.burn -= dt
+			e.hp -= (3.0 + 3.0 * stats.burn) * (1.0 + 0.2 * Run.stage) * dt
+			if randf() < 0.15:
+				_sparks(e.pos + Vector2(0, -4), Color("ff7a2a"), 1, 15.0)
+
+		if shoot_range > 0.0:
+			if e.cooldown <= 0.0 and dist < shoot_range + 20.0:
+				e.cooldown = 2.0
+				enemy_shots.append({"pos": e.pos + Vector2(0, -6), "vel": dir.normalized() * 70.0 if dir != Vector2.ZERO else to_hero.normalized() * 70.0,
+					"life": 3.0, "damage": d.damage * e.dmg_mult})
+		elif dist < e.radius + 6.0 and e.cooldown <= 0.0:
+			e.cooldown = 0.9
+			_hit_hero(d.damage * e.dmg_mult, e)
+			if defeat_time >= 0.0:
+				return
+
+		if e.boss:   # the boss keeps calling more skeletons
+			e.summon -= dt
+			if e.summon <= 0.0:
+				e.summon = 6.0
+				queue.push_front({"type": "skeleton"})
+				queue.push_front({"type": "skeleton"})
+
+	# Push overlapping enemies apart so they do not stack up.
+	for i in enemies.size():
+		for j in range(i + 1, enemies.size()):
+			var a: Dictionary = enemies[i]
+			var b: Dictionary = enemies[j]
+			var gap: Vector2 = b.pos - a.pos
+			var min_gap: float = a.radius + b.radius - 2.0
+			var l := gap.length()
+			if l > 0.0 and l < min_gap:
+				var push := gap / l * (min_gap - l) / 2.0
+				a.pos -= push
+				b.pos += push
+
+
+func _deaths_step() -> void:
+	for e in enemies:
+		if e.hp <= 0.0:
+			_kill(e)
+	enemies = enemies.filter(func(e): return e.hp > 0.0)
+
+
+func _kill(e: Dictionary) -> void:
+	Run.kills += 1
+	if Run.add_xp(GameData.ENEMIES[e.type].xp):
+		_float_text(hero.pos + Vector2(0, -40), "LEVEL UP", Color("6fe07f"), 12)
+	gold_earned += 1 + (4 if e.elite else 0)
+	if stats.powers.has("kill_heal"):
+		_heal(3.0)
+	if randf() < stats.kill_heal_chance:
+		_heal(4.0)
+		_float_text(hero.pos + Vector2(0, -30), "+4", Color("6fe07f"))
+
+	# SCRIPTED MOMENT: execution if we massively overkilled it, if we are
+	# overpowered (half the time), or always for the boss.
+	var overkill: bool = e.last_hit >= e.max_hp * 1.5
+	if e.boss or overkill or (matchup >= OVERPOWERED and randf() < 0.5):
+		_execute(e)
+	else:
+		_sparks(e.pos + Vector2(0, -5), Color("d8d2bc"), 8, 50.0)
+		_spray(e.pos + Vector2(0, -5), 6, 40.0, e.pos.y)
+
+	# Loot drops.
+	var count := 0
+	if e.boss:
+		count = 4
+	elif e.elite:
+		count = 1
+	elif randf() < 0.3:
+		count = 1
+	for i in count:
+		var luck := 2.5 if e.boss else (1.5 if e.elite else 0.0)
+		var item := ItemFactory.roll_item(Run.stage, luck, 3 if e.boss and i == 0 else -1)
+		Run.new_loot.append(item)
+		drops += 1
+		effects.append({"kind": "beam", "pos": e.pos + Vector2(randf_range(-6, 6), 0), "life": 0.9, "color": ItemFactory.rarity_color(item)})
+
+
+## Behead an enemy: head flies, neck fountains, body drops.
+func _execute(e: Dictionary) -> void:
+	var sprite_kind := "brute" if e.type == "boss" else String(e.type)
+	var scale: float = ENEMY_SCALE * (2.0 if e.boss else 1.0)
+	var away: Vector2 = (e.pos - hero.pos).normalized()
+	if e.type == "bat":
+		# Bats have no neck to speak of. They just burst.
+		_spray(e.pos + Vector2(0, -6), 30, 90.0, e.pos.y)
+		_float_text(e.pos + Vector2(0, -14), "SPLAT", Color("c42020"), 10)
+	else:
+		var head_rows := 5
+		var sprite_h: float = PixelArt.ENEMY_ROWS[sprite_kind].size()
+		var neck_height: float = (sprite_h - head_rows) * scale
+		heads.append({"texture": PixelArt.enemy_head(sprite_kind, head_rows), "pos": e.pos, "height": neck_height + 2.0,
+			"up_speed": randf_range(70, 110), "vel": away * randf_range(30, 60) + Vector2(0, randf_range(-10, 10)),
+			"angle": 0.0, "spin": randf_range(8, 14) * sign(away.x + 0.01), "scale": scale, "bounced": false})
+		corpses.append({"texture": PixelArt.enemy_body(sprite_kind, head_rows), "pos": e.pos, "scale": scale,
+			"flip": e.pos.x > hero.pos.x, "neck": neck_height, "fountain": 0.8 if e.boss else 0.55, "angle": 0.0,
+			"fall_dir": sign(away.x + 0.01)})
+		_spray(e.pos + Vector2(0, -neck_height), 18, 80.0, e.pos.y, away)
+		_float_text(e.pos + Vector2(0, -neck_height - 10), ["BEHEADED", "EXECUTED", "CLEAVED"].pick_random(), Color("c42020"), 10)
+	shake = max(shake, 0.15)
+	# Slow motion, but not every single kill or it gets tiring.
+	if slowmo_cooldown <= 0.0 or e.boss:
+		slowmo = 1.0 if e.boss else 0.35
+		slowmo_cooldown = 1.5
+	if e.boss:
+		_banner("The Hollow Knight is slain", Color("ff9a30"))
+	# Keep memory in check on long fights.
+	if heads.size() > 30:
+		heads.pop_front()
+	if corpses.size() > 30:
+		corpses.pop_front()
+
+
+# ===========================================================================
+# DEFEAT SCENE
+# ===========================================================================
+
+func _begin_defeat() -> void:
+	Run.hp = 0.0
+	defeat_time = 0.0
+	hero.stun = 999.0
+	slowmo = 0.0
+	red_flash = 0.6
+	shake = 0.4
+	_spray(hero.pos + Vector2(0, -12), 30, 100.0, hero.pos.y)
+	_banner("You have fallen", Color("ff3030"))
+
+
+func _defeat_step(dt: float, real_delta: float) -> void:
+	defeat_time += real_delta
+	# The hero topples over...
+	hero.tilt = lerp(float(hero.tilt), -PI / 2.0 * hero.facing, min(1.0, real_delta * 3.0))
+	# ...and the dead close in and keep hacking.
+	for e in enemies:
+		var to_hero: Vector2 = hero.pos - e.pos
+		if to_hero.length() > e.radius + 8.0:
+			e.pos += to_hero.normalized() * GameData.ENEMIES[e.type].speed * dt
+		e.phase += dt * 6.0
+	if fmod(defeat_time, 0.3) < real_delta:
+		_spray(hero.pos + Vector2(randf_range(-6, 6), -4), 8, 60.0, hero.pos.y)
+		shake = 0.08
+	if defeat_time > 3.0:
+		over = true
+		finished.emit(false)
+
+
+# ===========================================================================
+# PARTICLES AND EFFECTS
+# ===========================================================================
+
+## Blood! Drops fly out, fall, and leave a stain where they land.
+## ground_y is the floor line they land on. "bias" pushes the spray one way.
+func _spray(pos: Vector2, count: int, speed: float, ground_y: float, bias := Vector2.ZERO) -> void:
+	for i in count:
+		var vel := Vector2.from_angle(randf() * TAU) * randf() * speed + bias * speed * 0.6 + Vector2(0, -speed * 0.5)
+		particles.append({"pos": pos, "vel": vel, "life": 1.5, "color": BLOOD.pick_random(),
+			"gravity": 260.0, "ground": ground_y + randf_range(-3, 3), "size": 1.0 + float(randi() % 2)})
+
+
+## Sparks / bone dust: no gravity, no stain.
+func _sparks(pos: Vector2, color: Color, count: int, speed: float) -> void:
+	for i in count:
+		particles.append({"pos": pos, "vel": Vector2.from_angle(randf() * TAU) * randf() * speed,
+			"life": randf_range(0.4, 0.7), "color": color, "gravity": 0.0, "ground": INF, "size": 1.0})
+
+
+func _effects_step(dt: float) -> void:
+	for p in particles:
+		p.life -= dt
+		p.vel.y += p.gravity * dt
+		p.pos += p.vel * dt
+		if p.pos.y >= p.ground and p.vel.y > 0.0:
+			p.life = 0.0
+			decals.append({"pos": p.pos, "size": Vector2(randf_range(1, 3), 1 + randi() % 2), "color": p.color.darkened(0.25)})
+	particles = particles.filter(func(p): return p.life > 0.0)
+	if decals.size() > 600:
+		decals = decals.slice(decals.size() - 600)
+
+	for h in heads:
+		if h.height > 0.0 or h.up_speed > 0.0:
+			h.up_speed -= 240.0 * dt
+			h.height += h.up_speed * dt
+			h.pos += h.vel * dt
+			h.angle += h.spin * dt
+			if randf() < 0.5:   # drip while flying
+				particles.append({"pos": h.pos + Vector2(0, -h.height), "vel": Vector2.ZERO, "life": 1.0,
+					"color": BLOOD[0], "gravity": 260.0, "ground": h.pos.y, "size": 1.0})
+			if h.height <= 0.0:
+				h.height = 0.0
+				if h.bounced:
+					h.up_speed = 0.0
+					h.vel = Vector2.ZERO
+				else:
+					h.bounced = true
+					h.up_speed = 40.0
+					h.vel *= 0.4
+					h.spin *= 0.4
+
+	for c in corpses:
+		if c.fountain > 0.0:      # neck fountain, then the body drops
+			c.fountain -= dt
+			for i in 2:
+				particles.append({"pos": c.pos + Vector2(randf_range(-1, 1), -c.neck), "vel": Vector2(randf_range(-25, 25), randf_range(-90, -50)),
+					"life": 1.5, "color": BLOOD.pick_random(), "gravity": 260.0, "ground": c.pos.y + randf_range(-4, 4), "size": 1.0})
+		else:
+			c.angle = move_toward(c.angle, PI / 2.0 * c.fall_dir, dt * 8.0)
+
+	for fx in effects:
+		fx.life -= dt
+	effects = effects.filter(func(fx): return fx.life > 0.0)
+	for t in texts:
+		t.life -= dt
+		t.pos.y -= 14.0 * dt
+	texts = texts.filter(func(t): return t.life > 0.0)
+
+
+func _float_text(pos: Vector2, text: String, color: Color, size := 8) -> void:
+	texts.append({"pos": pos, "text": text, "color": color, "life": 0.7 if size <= 8 else 1.1, "size": size})
+
+
+func _banner(text: String, color: Color) -> void:
+	banner_text = text
+	banner_color = color
+	banner_life = 2.0
+
+
+## Closest living enemy to a point (skipping "exclude"). {} if none.
+func _nearest(pos: Vector2, exclude := {}) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for e in enemies:
+		if is_same(e, exclude) or e.hp <= 0.0:
+			continue
+		var d := pos.distance_to(e.pos)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+# ===========================================================================
+# DRAWING (world, in arena pixels)
+# ===========================================================================
+
+func _draw() -> void:
+	draw_texture(floor_texture, Vector2.ZERO)
+	for d in decals:
+		draw_rect(Rect2(d.pos, d.size), d.color)
+
+	# Draw things lower on screen last so they overlap correctly ("y-sort").
+	var drawables := []
+	for c in corpses:
+		drawables.append([c.pos.y - (1000 if c.angle != 0.0 else 0), _draw_corpse.bind(c)])
+	for h in heads:
+		drawables.append([h.pos.y - (1000 if h.height <= 0.0 else 0), _draw_head.bind(h)])
+	for e in enemies:
+		drawables.append([e.pos.y, _draw_enemy.bind(e)])
+	drawables.append([hero.pos.y, _draw_hero])
+	drawables.sort_custom(func(a, b): return a[0] < b[0])
+	for d in drawables:
+		d[1].call()
+
+	_draw_orbit_blades()
+	for s in shots:
+		draw_set_transform(s.pos + Vector2(0, -8), s.angle)
+		if s.staff:
+			draw_rect(Rect2(-3, -3, 6, 6), Color("b080ff"))
+			draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE)
+		else:
+			draw_rect(Rect2(-5, -0.5, 8, 1), Color("8a6a3a"))
+			draw_rect(Rect2(3, -1, 3, 2), Color("dfe3ea"))
+	draw_set_transform(Vector2.ZERO)
+	for s in enemy_shots:
+		draw_rect(Rect2(s.pos - Vector2(2, 2), Vector2(4, 4)), Color("ff4a6a"))
+		draw_rect(Rect2(s.pos - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
+	for p in particles:
+		var c: Color = p.color
+		c.a = min(1.0, p.life * 3.0)
+		draw_rect(Rect2(p.pos, Vector2(p.size, p.size)), c)
+	_draw_effects()
+	# Darkness around the hero.
+	draw_texture_rect(vignette, Rect2(hero.pos - Vector2(400, 400), Vector2(800, 800)), false)
+
+
+func _draw_hero() -> void:
+	draw_rect(Rect2(hero.pos + Vector2(-6, 0), Vector2(12, 2)), Color(0, 0, 0, 0.4))
+	if hero.invuln > 0.0 and int(hero.invuln * 40.0) % 2 == 1 and defeat_time < 0.0:
+		return   # blink when hit
+	PixelArt.draw_hero(self, hero.pos.round(), 1.0, hero.facing, hero.swing, hero.tilt * hero.facing)
+
+
+func _draw_enemy(e: Dictionary) -> void:
+	var sprite_kind := "brute" if e.type == "boss" else String(e.type)
+	var scale: float = ENEMY_SCALE * (2.0 if e.boss else 1.0)
+	var tex := PixelArt.enemy(sprite_kind, e.flash > 0.0)
+	var size := tex.get_size()
+	var bob := sin(e.phase) * 2.0 - 4.0 if e.type == "bat" else 0.0
+	draw_rect(Rect2(e.pos + Vector2(-e.radius, 1), Vector2(e.radius * 2, 2)), Color(0, 0, 0, 0.4))
+	if e.elite:   # glowing aura around champions and the boss
+		draw_circle(e.pos + Vector2(0, -e.radius), e.radius * 1.5, Color(1, 0.25, 0.25, 0.22) if e.boss else Color(0.88, 0.64, 0.23, 0.25))
+	var tint := Color.WHITE
+	if e.burn > 0.0:
+		tint = Color(1, 0.7, 0.5)
+	elif e.chill > 0.0:
+		tint = Color(0.6, 0.85, 1)
+	var flip := -1.0 if e.pos.x > hero.pos.x else 1.0
+	draw_set_transform(e.pos.round() + Vector2(0, bob), 0.0, Vector2(scale * flip, scale))
+	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)
+	draw_set_transform(Vector2.ZERO)
+	if e.hp < e.max_hp or e.elite:
+		var w := 30.0 if e.boss else 14.0
+		var y: float = e.pos.y - size.y * scale - 4
+		draw_rect(Rect2(e.pos.x - w / 2, y, w, 2), Color.BLACK)
+		draw_rect(Rect2(e.pos.x - w / 2, y, w * max(0.0, e.hp) / e.max_hp, 2), Color("e0a43a") if e.elite else Color("c0392b"))
+
+
+func _draw_corpse(c: Dictionary) -> void:
+	var tex: Texture2D = c.texture
+	var size := tex.get_size()
+	draw_set_transform(c.pos, c.angle, Vector2(c.scale * (-1.0 if c.flip else 1.0), c.scale))
+	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), Color(0.75, 0.7, 0.7))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_head(h: Dictionary) -> void:
+	var tex: Texture2D = h.texture
+	var size := tex.get_size()
+	draw_set_transform(h.pos + Vector2(0, -h.height - size.y * h.scale / 2.0), h.angle, Vector2(h.scale, h.scale))
+	draw_texture(tex, -size / 2.0)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_orbit_blades() -> void:
+	if stats.orbit_blades <= 0:
+		return
+	var reaver := Run.evolutions.has("reaver")
+	var radius := 24.0 if reaver else 19.0
+	for i in stats.orbit_blades:
+		var p: Vector2 = hero.pos + Vector2(0, -8) + Vector2.from_angle(hero.orbit + i * TAU / stats.orbit_blades) * radius
+		draw_rect(Rect2(p - Vector2(2, 2), Vector2(5, 5)), Color("e05a6a") if reaver else Color("9fd0ff"))
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
+
+
+func _draw_effects() -> void:
+	for fx in effects:
+		match fx.kind:
+			"ring":
+				var k: float = 1.0 - fx.life / fx.duration
+				var c: Color = fx.color
+				c.a = 1.0 - k
+				draw_arc(fx.pos, fx.radius * k + 0.5, 0, TAU, 24, c, 1.5)
+			"slash":
+				var start := -1.0 if fx.facing > 0 else PI - 1.0
+				draw_arc(fx.pos - Vector2(fx.facing * 8, 0), 16.0 if fx.big else 12.0, start, start + 2.0, 10, Color(1, 1, 1, fx.life * 8.0), 1.5)
+			"beam":
+				var c: Color = fx.color
+				c.a = min(1.0, fx.life * 2.0)
+				var h: float = 30.0 * (1.0 - fx.life)
+				draw_rect(Rect2(fx.pos.x - 1, fx.pos.y - h, 3, h + 4), c)
+				draw_rect(Rect2(fx.pos.x - 3, fx.pos.y, 7, 2), c)
+			"line":
+				draw_line(fx.pos + Vector2(0, -6), fx.to + Vector2(0, -6), fx.color, 1.5)
+
+
+# ===========================================================================
+# DRAWING (overlay, in real screen pixels so text is sharp)
+# ===========================================================================
+
+func _draw_overlay() -> void:
+	var font := ThemeDB.fallback_font
+	var o := overlay
+	# Floating combat text.
+	for t in texts:
+		var c: Color = t.color
+		c.a = min(1.0, t.life * 3.0)
+		o.draw_string_outline(font, t.pos * 3.0 + Vector2(-40, 0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 80, t.size * 2, 4, Color(0, 0, 0, c.a))
+		o.draw_string(font, t.pos * 3.0 + Vector2(-40, 0), t.text, HORIZONTAL_ALIGNMENT_CENTER, 80, t.size * 2, c)
+
+	# Red flash when badly hurt, fading to black on defeat.
+	if red_flash > 0.0:
+		o.draw_rect(Rect2(0, 0, 960, 540), Color(0.6, 0, 0, red_flash * 0.6))
+	if defeat_time >= 0.0:
+		o.draw_rect(Rect2(0, 0, 960, 540), Color(0.25, 0, 0, min(0.5, defeat_time * 0.3)))
+		o.draw_rect(Rect2(0, 0, 960, 540), Color(0, 0, 0, clamp((defeat_time - 1.6) / 1.4, 0.0, 1.0)))
+
+	# HP and XP bars.
+	var hp_frac: float = clamp(Run.hp / stats.max_hp, 0.0, 1.0)
+	o.draw_rect(Rect2(16, 16, 244, 20), Color.BLACK)
+	o.draw_rect(Rect2(18, 18, 240 * hp_frac, 16), Color("8f1d1d"))
+	o.draw_rect(Rect2(18, 18, 240 * hp_frac, 6), Color("c0392b"))
+	o.draw_string(font, Vector2(24, 32), "%d / %d" % [ceili(max(Run.hp, 0.0)), roundi(stats.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("e8dcc8"))
+	o.draw_rect(Rect2(16, 40, 244, 10), Color.BLACK)
+	o.draw_rect(Rect2(18, 42, 240.0 * Run.xp / Run.xp_to_next, 6), Color("2f9d4c"))
+	var level_text := "LV %d" % Run.level
+	if Run.pending_level_ups > 0:
+		level_text += "   (+%d skill picks after battle)" % Run.pending_level_ups
+	o.draw_string(font, Vector2(16, 70), level_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("e8dcc8"))
+
+	var right := "BOSS" if kind == "boss" else "STAGE %d / %d" % [Run.stage + 1, GameData.STAGE_COUNT]
+	right += "    FOES %d    LOOT %d" % [queue.size() + enemies.size(), drops]
+	o.draw_string(font, Vector2(560, 30), right, HORIZONTAL_ALIGNMENT_RIGHT, 384, 16, Color("e8dcc8"))
+	var mc := Color("e0a43a") if matchup >= OVERPOWERED else (Color("ff4a3a") if matchup <= OUTMATCHED else Color("b8b0a0"))
+	o.draw_string(font, Vector2(560, 52), "%s (%.1fx)" % [matchup_label(), matchup], HORIZONTAL_ALIGNMENT_RIGHT, 384, 14, mc)
+	o.draw_string(font, Vector2(560, 525), "Speed x%d   [1] [2] [3] or click" % int(game_speed), HORIZONTAL_ALIGNMENT_RIGHT, 384, 14, Color(1, 1, 1, 0.5))
+
+	if banner_life > 0.0:
+		var c := banner_color
+		c.a = min(1.0, banner_life * 2.0)
+		o.draw_string_outline(font, Vector2(0, 160), banner_text, HORIZONTAL_ALIGNMENT_CENTER, 960, 36, 8, Color(0, 0, 0, c.a))
+		o.draw_string(font, Vector2(0, 160), banner_text, HORIZONTAL_ALIGNMENT_CENTER, 960, 36, c)
+
+
+# ===========================================================================
+# GENERATED TEXTURES
+# ===========================================================================
+
+## A dark flagstone floor, with the odd crack, bone and old stain.
+func _make_floor() -> Texture2D:
+	var img := Image.create_empty(int(ARENA.x), int(ARENA.y), false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 + Run.stage
+	for ty in range(0, int(ARENA.y), 16):
+		for tx in range(0, int(ARENA.x), 16):
+			var v := rng.randf()
+			var base := Color("171220") if v < 0.5 else (Color("1b1525") if v < 0.8 else Color("14101c"))
+			img.fill_rect(Rect2i(tx, ty, 16, 16), base)
+			img.fill_rect(Rect2i(tx, ty, 16, 1), Color("0f0b15"))
+			img.fill_rect(Rect2i(tx, ty, 1, 16), Color("0f0b15"))
+			if rng.randf() < 0.12:
+				img.fill_rect(Rect2i(tx + 3 + rng.randi() % 8, ty + 3 + rng.randi() % 8, 3, 2), Color("241a2e"))
+			if rng.randf() < 0.05:   # an old bone
+				img.fill_rect(Rect2i(tx + 4 + rng.randi() % 6, ty + 6 + rng.randi() % 6, 4, 1), Color("4a4438"))
+			if rng.randf() < 0.06:   # an old stain
+				img.fill_rect(Rect2i(tx + 2 + rng.randi() % 8, ty + 2 + rng.randi() % 8, 5, 3), Color("2a0c12"))
+	# Dark border walls.
+	img.fill_rect(Rect2i(0, 0, int(ARENA.x), 8), Color("0a070e"))
+	img.fill_rect(Rect2i(0, int(ARENA.y) - 3, int(ARENA.x), 3), Color("0a070e"))
+	return ImageTexture.create_from_image(img)
+
+
+## A soft black circle-edge that we centre on the hero.
+func _make_vignette() -> Texture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.15, 0.6, 1.0])
+	gradient.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.75), Color(0, 0, 0, 0.8)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 128
+	tex.height = 128
+	return tex

@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle.gd" id="1_battle"]
+
+[node name="Battle" type="Node2D"]
+scale = Vector2(3, 3)
+script = ExtResource("1_battle")
+
+[node name="Overlay" type="Node2D" parent="."]
+scale = Vector2(0.333333, 0.333333)
