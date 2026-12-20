@@ -682,18 +682,18 @@
   {
    "name": "Cursed",
    "desc": "Foes are tougher, loot is better. Unlocks after clearing Normal.",
-   "enemy_hp": 1.4,
-   "enemy_dmg": 1.25,
-   "loot_stage": 2,
+   "enemy_hp": 1.7,
+   "enemy_dmg": 1.4,
+   "loot_stage": 1,
    "gold": 1.4,
    "shards": 1.5
   },
   {
    "name": "Nightmare",
    "desc": "Brutal foes, rich rewards. Unlocks after clearing Cursed.",
-   "enemy_hp": 2.0,
-   "enemy_dmg": 1.6,
-   "loot_stage": 4,
+   "enemy_hp": 2.5,
+   "enemy_dmg": 1.9,
+   "loot_stage": 2,
    "gold": 2.0,
    "shards": 2.5
   }

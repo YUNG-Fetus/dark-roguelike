@@ -51,6 +51,7 @@ var hero := {}
 var stats := {}
 var matchup := 1.0
 var game_speed := 1.0
+var paused := false
 var spawn_timer := 0.0
 var gold_earned := 0
 var drops := 0
@@ -101,7 +102,7 @@ func start(battle_kind: String) -> void:
 		queue.push_front({"type": "boss", "elite": true, "boss": true})
 
 	hero = {"pos": HERO_HOME, "cooldown": 0.0, "swing": 0.3, "facing": 1.0, "orbit": 0.0,
-		"nova": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO}
+		"nova": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO, "anim": 0.0, "moving": false}
 	matchup = _calc_matchup()
 	if matchup >= OVERPOWERED:
 		_banner("They are no match for you", Color("e0a43a"))
@@ -139,33 +140,51 @@ func matchup_label() -> String:
 # ===========================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Keys 1, 2, 3 change the battle speed. Clicking cycles it.
-	if event is InputEventKey and event.pressed:
+	# Keys 1 to 4 set the battle speed (1x, 2x, 4x, 8x). Space or P pauses. Clicking cycles speed.
+	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_1: game_speed = 1.0
 			KEY_2: game_speed = 2.0
-			KEY_3: game_speed = 3.0
+			KEY_3: game_speed = 4.0
+			KEY_4: game_speed = 8.0
+			KEY_SPACE, KEY_P: paused = not paused
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		game_speed = 1.0 if game_speed >= 3.0 else game_speed + 1.0
+		game_speed = 1.0 if game_speed >= 8.0 else game_speed * 2.0
 
 
 func _process(delta: float) -> void:
 	if over:
 		return
-	var dt := delta * game_speed
+	if paused:
+		overlay.queue_redraw()
+		return
+	var dt_total := delta * game_speed
 	if slowmo > 0.0:
 		slowmo -= delta
-		dt *= 0.25
+		dt_total *= 0.25
 	slowmo_cooldown -= delta
-	stagger_cooldown -= dt
 	red_flash = max(0.0, red_flash - delta)
 	banner_life -= delta
 	shake = max(0.0, shake - delta)
 	# Screen shake: nudge the whole battle a little.
 	position = Vector2(randf_range(-3, 3), randf_range(-3, 3)) if shake > 0.0 else Vector2.ZERO
+	# At high speeds one frame covers a lot of game time. Split it into small
+	# steps (at most 0.05s each) so movement and hits stay accurate.
+	var steps := maxi(1, ceili(dt_total / 0.05))
+	for i in steps:
+		_simulate(dt_total / steps, delta / steps)
+		if over:
+			break
+	queue_redraw()
+	overlay.queue_redraw()
 
+
+## One small step of the battle. "dt" is game time, "real_dt" is real time.
+func _simulate(dt: float, real_dt: float) -> void:
+	stagger_cooldown -= dt
+	hero.anim += dt
 	if defeat_time >= 0.0:
-		_defeat_step(dt, delta)
+		_defeat_step(dt, real_dt)
 	else:
 		_spawn_step(dt)
 		_hero_step(dt)
@@ -173,10 +192,8 @@ func _process(delta: float) -> void:
 		_skills_step(dt)
 		_enemies_step(dt)
 		_deaths_step()
-		_check_win(delta)
+		_check_win(real_dt)
 	_effects_step(dt)
-	queue_redraw()
-	overlay.queue_redraw()
 
 
 func _check_win(delta: float) -> void:
@@ -225,7 +242,7 @@ func _spawn_enemy() -> void:
 		"elite": o.get("elite", false), "boss": is_boss,
 		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0) * danger.enemy_dmg,
 		"burn": 0.0, "chill": 0.0, "poison": 0.0, "curse": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
-		"phase": randf() * 6.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
+		"phase": randf() * 6.0, "atk_t": 0.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
 	})
 
 
@@ -259,7 +276,8 @@ func _hero_step(dt: float) -> void:
 			move = target.pos - h.pos
 		elif stats.range > 40.0 and dist < stats.range * 0.35:
 			move = h.pos - target.pos
-	if move.length() > 2.0:
+	h.moving = move.length() > 2.0
+	if h.moving:
 		h.pos += move.normalized() * stats.move_speed * dt
 	h.pos = h.pos.clamp(Vector2(10, 28), Vector2(ARENA.x - 10, ARENA.y - 4))
 
@@ -493,6 +511,7 @@ func _enemies_step(dt: float) -> void:
 	for e in enemies:
 		var d: Dictionary = GameData.ENEMIES[e.type]
 		e.orbit_cd -= dt
+		e.atk_t = max(0.0, e.atk_t - dt)
 		e.flash -= dt
 		e.phase += dt * 6.0
 		e.cooldown -= dt
@@ -536,10 +555,12 @@ func _enemies_step(dt: float) -> void:
 		if shoot_range > 0.0:
 			if e.cooldown <= 0.0 and dist < shoot_range + 20.0:
 				e.cooldown = 2.0
+				e.atk_t = 0.2
 				enemy_shots.append({"pos": e.pos + Vector2(0, -6), "vel": dir.normalized() * 70.0 if dir != Vector2.ZERO else to_hero.normalized() * 70.0,
 					"life": 3.0, "damage": d.damage * e.dmg_mult})
 		elif dist < e.radius + 6.0 and e.cooldown <= 0.0:
 			e.cooldown = 0.9
+			e.atk_t = 0.2
 			_hit_hero(d.damage * e.dmg_mult, e)
 			if defeat_time >= 0.0:
 				return
@@ -605,8 +626,7 @@ func _kill(e: Dictionary) -> void:
 	if e.boss or overkill or (matchup >= OVERPOWERED and randf() < 0.5):
 		_execute(e)
 	else:
-		_sparks(e.pos + Vector2(0, -5), Color("d8d2bc"), 8, 50.0)
-		_spray(e.pos + Vector2(0, -5), 6, 40.0, e.pos.y)
+		_death_variant(e)
 
 	# Loot drops.
 	var count := 0
@@ -623,6 +643,37 @@ func _kill(e: Dictionary) -> void:
 		Run.new_loot.append(item)
 		drops += 1
 		effects.append({"kind": "beam", "pos": e.pos + Vector2(randf_range(-6, 6), 0), "life": 0.9, "color": ItemFactory.rarity_color(item)})
+
+
+## Each enemy kind dies its own way. All placeholder, built from particles and a fading corpse.
+func _death_variant(e: Dictionary) -> void:
+	var kind: String = e.type
+	var scale := ENEMY_SCALE
+	var from_hero: Vector2 = (e.pos - hero.pos).normalized()
+	var corpse := {"texture": PixelArt.enemy(kind), "pos": e.pos, "scale": scale, "flip": e.pos.x > hero.pos.x,
+		"neck": 0.0, "fountain": 0.0, "angle": 0.0, "fall_dir": signf(from_hero.x + 0.01), "fade": 5.0}
+	match kind:
+		"skeleton":     # falls apart into bones
+			_spray(e.pos + Vector2(0, -6), 9, 70.0, e.pos.y, from_hero, [Color("d8d2bc"), Color("9c9680"), Color("e8e4d0")])
+			corpse.fade = 1.5
+			corpse.angle = 0.0
+		"bat":          # drops and spins
+			_spray(e.pos + Vector2(0, -6), 7, 40.0, e.pos.y)
+			corpse.fade = 1.2
+			corpse.fall_dir = 2.0
+		"cultist":      # collapses in a puff of dark magic
+			_sparks(e.pos + Vector2(0, -8), Color("7058a0"), 14, 55.0)
+			_spray(e.pos + Vector2(0, -6), 6, 40.0, e.pos.y)
+			corpse.fade = 2.0
+		"brute":        # topples like a felled tree
+			_spray(e.pos + Vector2(0, -8), 12, 60.0, e.pos.y, from_hero)
+			shake = max(shake, 0.12)
+			corpse.fade = 6.0
+		_:
+			_sparks(e.pos + Vector2(0, -5), Color("d8d2bc"), 8, 50.0)
+	corpses.append(corpse)
+	if corpses.size() > 40:
+		corpses.pop_front()
 
 
 ## Behead an enemy: head flies, neck fountains, body drops.
@@ -699,10 +750,10 @@ func _defeat_step(dt: float, real_delta: float) -> void:
 
 ## Blood! Drops fly out, fall, and leave a stain where they land.
 ## ground_y is the floor line they land on. "bias" pushes the spray one way.
-func _spray(pos: Vector2, count: int, speed: float, ground_y: float, bias := Vector2.ZERO) -> void:
+func _spray(pos: Vector2, count: int, speed: float, ground_y: float, bias := Vector2.ZERO, colors := BLOOD) -> void:
 	for i in count:
 		var vel := Vector2.from_angle(randf() * TAU) * randf() * speed + bias * speed * 0.6 + Vector2(0, -speed * 0.5)
-		particles.append({"pos": pos, "vel": vel, "life": 1.5, "color": BLOOD.pick_random(),
+		particles.append({"pos": pos, "vel": vel, "life": 1.5, "color": colors.pick_random(),
 			"gravity": 260.0, "ground": ground_y + randf_range(-3, 3), "size": 1.0 + float(randi() % 2)})
 
 
@@ -753,6 +804,9 @@ func _effects_step(dt: float) -> void:
 					"life": 1.5, "color": BLOOD.pick_random(), "gravity": 260.0, "ground": c.pos.y + randf_range(-4, 4), "size": 1.0})
 		else:
 			c.angle = move_toward(c.angle, PI / 2.0 * c.fall_dir, dt * 8.0)
+		if c.has("fade"):
+			c.fade -= dt
+	corpses = corpses.filter(func(c): return not c.has("fade") or c.fade > 0.0)
 
 	for fx in effects:
 		fx.life -= dt
@@ -835,7 +889,13 @@ func _draw_hero() -> void:
 	draw_rect(Rect2(hero.pos + Vector2(-6, 0), Vector2(12, 2)), Color(0, 0, 0, 0.4))
 	if hero.invuln > 0.0 and int(hero.invuln * 40.0) % 2 == 1 and defeat_time < 0.0:
 		return   # blink when hit
-	PixelArt.draw_hero(self, hero.pos.round(), 1.0, hero.facing, hero.swing, hero.tilt * hero.facing)
+	# Animation: breathe when idle, bounce and sway when walking, lunge forward on an attack.
+	var t: float = hero.anim
+	var bob := sin(t * 14.0) * 1.0 if hero.moving else sin(t * 3.0) * 0.5
+	var sway := sin(t * 14.0) * 0.06 if hero.moving else 0.0
+	var lunge: float = clamp(-hero.swing, 0.0, 1.3) * 2.5 * hero.facing
+	var tint := Color(1.0, 0.55, 0.55) if hero.invuln > 0.15 else Color.WHITE   # red flash when hurt
+	PixelArt.draw_hero(self, (hero.pos + Vector2(lunge, bob)).round(), 1.0, hero.facing, hero.swing, hero.tilt * hero.facing + sway, tint)
 
 
 func _draw_enemy(e: Dictionary) -> void:
@@ -843,7 +903,12 @@ func _draw_enemy(e: Dictionary) -> void:
 	var scale: float = ENEMY_SCALE * (2.0 if e.boss else 1.0)
 	var tex := PixelArt.enemy(sprite_kind, e.flash > 0.0)
 	var size := tex.get_size()
-	var bob := sin(e.phase) * 2.0 - 4.0 if e.type == "bat" else 0.0
+	# Animation per kind: bats flap, brutes lumber, everything bobs as it walks.
+	var bob := sin(e.phase) * 2.0 - 4.0 if e.type == "bat" else absf(sin(e.phase * 0.5)) * -1.2
+	var sway := sin(e.phase * 0.5) * (0.07 if e.type in ["brute", "boss"] else 0.03)
+	var away: Vector2 = (e.pos - hero.pos).normalized()
+	var recoil: Vector2 = away * 1.6 if e.flash > 0.0 else Vector2.ZERO          # knocked back when hit
+	var lunge: Vector2 = -away * 3.0 * clamp(e.atk_t / 0.2, 0.0, 1.0)             # leaps at you when attacking
 	draw_rect(Rect2(e.pos + Vector2(-e.radius, 1), Vector2(e.radius * 2, 2)), Color(0, 0, 0, 0.4))
 	if e.elite:   # glowing aura around champions and the boss
 		draw_circle(e.pos + Vector2(0, -e.radius), e.radius * 1.5, Color(1, 0.25, 0.25, 0.22) if e.boss else Color(0.88, 0.64, 0.23, 0.25))
@@ -857,7 +922,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	elif e.curse > 0.0:
 		tint = Color(0.9, 0.6, 1)
 	var flip := -1.0 if e.pos.x > hero.pos.x else 1.0
-	draw_set_transform(e.pos.round() + Vector2(0, bob), 0.0, Vector2(scale * flip, scale))
+	draw_set_transform((e.pos + recoil + lunge).round() + Vector2(0, bob), sway, Vector2(scale * flip, scale))
 	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)
 	draw_set_transform(Vector2.ZERO)
 	if e.hp < e.max_hp or e.elite:
@@ -871,7 +936,8 @@ func _draw_corpse(c: Dictionary) -> void:
 	var tex: Texture2D = c.texture
 	var size := tex.get_size()
 	draw_set_transform(c.pos, c.angle, Vector2(c.scale * (-1.0 if c.flip else 1.0), c.scale))
-	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), Color(0.75, 0.7, 0.7))
+	var alpha: float = min(1.0, c.fade) if c.has("fade") else 1.0
+	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), Color(0.75, 0.7, 0.7, alpha))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -954,7 +1020,11 @@ func _draw_overlay() -> void:
 	o.draw_string(font, Vector2(560, 30), right, HORIZONTAL_ALIGNMENT_RIGHT, 384, 16, Color("e8dcc8"))
 	var mc := Color("e0a43a") if matchup >= OVERPOWERED else (Color("ff4a3a") if matchup <= OUTMATCHED else Color("b8b0a0"))
 	o.draw_string(font, Vector2(560, 52), "%s (%.1fx)" % [matchup_label(), matchup], HORIZONTAL_ALIGNMENT_RIGHT, 384, 14, mc)
-	o.draw_string(font, Vector2(560, 525), "Speed x%d   [1] [2] [3] or click" % int(game_speed), HORIZONTAL_ALIGNMENT_RIGHT, 384, 14, Color(1, 1, 1, 0.5))
+	o.draw_string(font, Vector2(460, 525), "Speed x%d   [1] [2] [3] [4] or click    [Space] pause" % int(game_speed), HORIZONTAL_ALIGNMENT_RIGHT, 484, 14, Color(1, 1, 1, 0.5))
+	if paused:
+		o.draw_rect(Rect2(0, 0, 960, 540), Color(0, 0, 0, 0.35))
+		o.draw_string_outline(font, Vector2(0, 280), "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, 960, 40, 8, Color.BLACK)
+		o.draw_string(font, Vector2(0, 280), "PAUSED", HORIZONTAL_ALIGNMENT_CENTER, 960, 40, Color("e8dcc8"))
 
 	if banner_life > 0.0:
 		var c := banner_color

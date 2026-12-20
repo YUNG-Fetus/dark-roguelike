@@ -163,11 +163,11 @@ static func enemy_body(kind: String, rows: int) -> Texture2D:
 ## by the portrait in the side panel). "pos" is the hero's feet.
 ## "swing" rotates the weapon so attacks look like attacks.
 static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, swing: float,
-		tilt := 0.0) -> void:
+		tilt := 0.0, tint := Color.WHITE) -> void:
 	var tex := hero(Run.gear_tier("helm"), Run.gear_tier("armor"), Run.oath_name())
 	# "tilt" leans the whole hero (used when they are staggered or fall).
 	canvas.draw_set_transform(pos, tilt, Vector2(scale * facing, scale))
-	canvas.draw_texture(tex, Vector2(-HERO_W / 2.0, -HERO_H))
+	canvas.draw_texture(tex, Vector2(-HERO_W / 2.0, -HERO_H), tint)
 	# Weapon: drawn from little rectangles, rotated around the hero's hand.
 	var weapon: Dictionary = Run.gear.get("weapon", {})
 	var kind: String = weapon.get("type", "sword")
