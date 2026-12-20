@@ -139,6 +139,8 @@ static func build_id() -> String:
 const TAG_COLORS := {
 	"fire": Color("ff8a3a"), "frost": Color("8fd8ff"), "blade": Color("d8d2bc"),
 	"volley": Color("b6e06a"), "blood": Color("e0322a"), "ward": Color("6aa0ff"), "swift": Color("c890ff"),
+	"poison": Color("8ae04a"), "shadow": Color("8a6ac0"), "holy": Color("ffe27a"),
+	"lightning": Color("ffd23a"), "beast": Color("c08a4a"), "curse": Color("d04ab0"),
 }
 
 
@@ -176,6 +178,14 @@ static func describe_effects(effects: Dictionary, times := 1.0) -> PackedStringA
 			"thorns": out.append("Attackers take damage (+%d)" % roundi(v))
 			"regen": out.append("Regenerate %.1f HP per second" % v)
 			"dodge": out.append("+%d%% dodge chance" % roundi(v * 100))
+			"poison": out.append("Hits poison foes (poison +%d)" % roundi(v))
+			"contagion": out.append("Poisoned foes spread poison on death")
+			"opener": out.append("+%d%% damage to unhurt foes" % roundi(v * 100))
+			"bane": out.append("+%d%% damage to champions and bosses" % roundi(v * 100))
+			"crit_heal": out.append("Heal %d HP on crit" % roundi(v))
+			"arc": out.append("%d%% chance to arc lightning on hit" % roundi(v * 100))
+			"berserk": out.append("Up to +%d%% damage as your HP drops" % roundi(v * 100))
+			"hex": out.append("Hits curse foes: +%d%% damage taken" % roundi(v * 100))
 			"pierce": out.append("Projectiles pierce foes")
 			"chain": out.append("Projectiles arc lightning")
 			_: out.append("%s %s" % [key, str(v)])

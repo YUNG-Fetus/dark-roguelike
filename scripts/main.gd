@@ -199,25 +199,20 @@ func show_level_up(next: Callable) -> void:
 	_clear()
 	level_callback = next
 	level_choices = Run.level_up_choices()
-	_title("Level up %d: choose a skill" % Run.level)
-	_text("Skills that share a tag make each other stronger, and you are offered more of the tags you already have. Keys 1 to %d also pick." % level_choices.size(), DIM)
-	_build_summary()
+	_title("Level up: choose a skill")
 	var row := _row()
 	for i in level_choices.size():
 		var id: String = level_choices[i].id
 		var sk: Dictionary = GameData.skills()[id]
-		var body: String = sk.desc + "\n" + "\n".join(GameData.describe_effects(sk.effects))
+		var text := "[b][color=#%s]%d. %s[/color][/b]\n%s\n" % [GameData.tag_color(sk.tags[0]).to_html(false), i + 1, sk.name, sk.desc]
+		for line in GameData.describe_effects(sk.effects):
+			text += "\n%s" % line
 		for tag in sk.get("per_tag", {}):
-			var pts := Run.tag_points(tag, id)
 			for line in GameData.describe_effects(sk.per_tag[tag]):
-				body += "\nSYNERGY: %s per %s point (you have %d)" % [line, GameData.tags()[tag], pts]
-		body += "\n\n" + _tag_names(sk.tags) + "\nLevel %d of %d" % [Run.skill(id) + 1, int(sk.max)]
-		var accent: Color = GameData.tag_color(sk.tags[0])
-		if sk.has("requires_evolution"):
-			accent = Color("ff9a30")    # evolution-unlocked skills get a gold border
-			body += "\n(Unlocked by your evolution)"
-		var card := _card(row, "%d. %s" % [i + 1, sk.name], body, accent, pick_level.bind(i))
-		card.custom_minimum_size = Vector2(195, 200)
+				text += "\n[color=#%s]%s per %s point[/color]" % [GameData.tag_color(tag).to_html(false), line, GameData.tags()[tag]]
+		text += "\n\n%s\n[color=#8a8070]Level %d of %d[/color]" % [_tag_chips(sk.tags), Run.skill(id) + 1, int(sk.max)]
+		var accent: Color = Color("ff9a30") if sk.has("requires_evolution") else GameData.tag_color(sk.tags[0])
+		_rich_card(row, text, accent, pick_level.bind(i), Vector2(195, 240))
 	var reroll := _button(content, "Reroll cards (%d left)" % Run.rerolls, func():
 		Run.use_reroll()
 		show_level_up(level_callback))
@@ -232,31 +227,28 @@ func pick_level(index: int) -> void:
 	level_callback.call()
 
 
-## The evolution screen: 3 big cards. What you pick changes your later skill offers.
+## The evolution screen: 3 big cards.
 func show_evolution(tier: int, next: Callable) -> void:
 	_clear()
 	level_callback = next
 	evo_tier = tier
 	evo_choices = Run.evolution_choices(tier)
-	_title("EVOLUTION  (tier %d)" % tier)
-	_text("Your path is forking. What you choose now changes which skills you are offered from here on. Keys 1 to 3 also pick.", DIM)
-	_build_summary()
+	_title("Evolution: choose your path")
 	var row := _row()
 	var defs := GameData.evolutions()
 	for i in evo_choices.size():
 		var id: String = evo_choices[i].id
 		var d: Dictionary = defs[id]
-		var body: String = d.desc + "\n\n" + "\n".join(GameData.describe_effects(d.effects))
-		var shift := _offer_shift_text(d)
-		if shift != "":
-			body += "\n\nSKILL OFFERS: " + shift
+		var text := "[b][color=#ff9a30]%d. %s[/color][/b]\n[color=#8a8070]Tier %d[/color]\n%s\n" % [i + 1, d.name, tier, d.desc]
+		for line in GameData.describe_effects(d.effects):
+			text += "\n%s" % line
 		var unlocks := _unlock_text(id)
 		if unlocks != "":
-			body += "\nUNLOCKS: " + unlocks
-		if not d.requires.tags.is_empty() or not d.requires.any_evolution.is_empty():
-			body += "\n\nBecause you have: " + _requirement_text(d.requires)
-		var card := _card(row, "%d. %s" % [i + 1, d.name], body, Color("ff9a30"), pick_evolution.bind(i))
-		card.custom_minimum_size = Vector2(200, 300)
+			text += "\n\n[color=#ff9a30]Unlocks: %s[/color]" % unlocks
+		var tag_list: Array = d.tags.keys()
+		if not tag_list.is_empty():
+			text += "\n\n" + _tag_chips(tag_list)
+		_rich_card(row, text, Color("ff9a30"), pick_evolution.bind(i), Vector2(200, 300))
 	var reroll := _button(content, "Reroll evolutions (%d left)" % Run.rerolls, func():
 		Run.use_reroll()
 		show_evolution(evo_tier, level_callback))
@@ -271,15 +263,6 @@ func pick_evolution(index: int) -> void:
 	level_callback.call()
 
 
-func _offer_shift_text(d: Dictionary) -> String:
-	var parts := []
-	for tag in d.get("boost_tags", {}):
-		parts.append("more %s" % GameData.tags()[tag])
-	for tag in d.get("suppress_tags", {}):
-		parts.append("fewer %s" % GameData.tags()[tag])
-	return ", ".join(parts)
-
-
 func _unlock_text(evo_id: String) -> String:
 	var names := []
 	for id in GameData.skills():
@@ -287,28 +270,6 @@ func _unlock_text(evo_id: String) -> String:
 		if def.has("requires_evolution") and def.requires_evolution.has(evo_id):
 			names.append(def.name)
 	return ", ".join(names)
-
-
-func _requirement_text(req: Dictionary) -> String:
-	var parts := []
-	for tag in req.tags:
-		parts.append("%d %s points" % [int(req.tags[tag]), GameData.tags()[tag]])
-	if not req.any_evolution.is_empty():
-		var defs := GameData.evolutions()
-		parts.append("evolved as " + " or ".join(req.any_evolution.map(func(e): return defs[e].name)))
-	return ", ".join(parts)
-
-
-func _tag_names(tags: Array) -> String:
-	return "Tags: " + ", ".join(tags.map(func(t): return GameData.tags()[t]))
-
-
-## One line showing your tag points, e.g. "Your build: Fire 5, Blade 2".
-func _build_summary() -> void:
-	var bits := []
-	for entry in Run.tag_summary():
-		bits.append("%s %d" % [GameData.tags()[entry[0]], entry[1]])
-	_text("Your build: " + (", ".join(bits) if not bits.is_empty() else "no tags yet"), GOLD)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -533,6 +494,38 @@ func _refresh_side() -> void:
 	t += "\nBackpack: %d" % Run.backpack.size()
 	info.text = t
 	side_panel.add_child(info)
+
+
+## Coloured tag names, e.g. "[orange]Fire[/orange]  [grey]Blade[/grey]".
+func _tag_chips(tags: Array) -> String:
+	var parts := []
+	for t in tags:
+		parts.append("[color=#%s]%s[/color]" % [GameData.tag_color(t).to_html(false), GameData.tags()[t]])
+	return "  ".join(parts)
+
+
+## A clickable card that shows rich (BBCode) text with a coloured border.
+func _rich_card(parent: Node, bbcode: String, border: Color, on_press: Callable, min_size: Vector2) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = min_size
+	b.pressed.connect(on_press)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, _panel_style(Color("1a1422") if state != "hover" else Color("261d33"), border))
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.scroll_active = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE   # clicks go to the button
+	label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	label.offset_left = 10
+	label.offset_top = 10
+	label.offset_right = -10
+	label.offset_bottom = -10
+	label.add_theme_font_size_override("normal_font_size", 13)
+	label.add_theme_font_size_override("bold_font_size", 15)
+	label.text = bbcode
+	b.add_child(label)
+	parent.add_child(b)
+	return b
 
 
 # ===========================================================================
