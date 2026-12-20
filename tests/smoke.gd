@@ -10,12 +10,16 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	for weapon in ["sword", "bow", "staff", "axe"]:
-		await _run_once(weapon)
+		Home.new_game(weapon)
+		for expedition in 2:      # two expeditions in a row, with a hub visit between
+			await _run_once(weapon)
+			await _visit_hub()
+	_check_save_roundtrip()
 	print("SMOKE DONE")
 	get_tree().quit()
 
 func _run_once(weapon: String) -> void:
-	main.start_run(weapon)
+	main.start_expedition(0)
 	var focus: String = GameData.tags().keys().pick_random()
 	for guard in 600:
 		await get_tree().process_frame
@@ -31,9 +35,10 @@ func _run_once(weapon: String) -> void:
 			print("ERROR: no buttons on screen")
 			return
 		var texts: Array = buttons.map(func(x): return x.text.split("\n")[0])
-		if "New run" in texts:
+		if "Return to Embervale" in texts:
 			print(weapon, " focus=", focus, " END stage ", Run.stage + 1, " lvl ", Run.level, " kills ", Run.kills,
 				" evos ", Run.evolutions.keys(), " tags ", Run.tag_summary())
+			buttons[texts.find("Return to Embervale")].pressed.emit()
 			return
 		if main.level_choices.size() > 0:
 			if main.level_choices.size() < 5:
@@ -63,3 +68,39 @@ func _collect(n: Node, out: Array) -> void:
 		if c is Button and not c.is_queued_for_deletion():
 			out.append(c)
 		_collect(c, out)
+
+
+## Open every place on the map and press a few buttons to make sure nothing errors.
+func _visit_hub() -> void:
+	main.hub.show_hub()
+	await get_tree().process_frame
+	for id in GameData.hub().locations:
+		main.hub.show_location(id)
+		await get_tree().process_frame
+		for i in 4:
+			var buttons := []
+			_collect(main.content, buttons)
+			var usable := buttons.filter(func(b): return not b.disabled and not b.text.begins_with("Back") and not b.text.begins_with("Start over") and not b.text.begins_with("Approach") and not b.text.begins_with("Depart") and b.text != "")
+			if id == "gate":
+				break
+			if usable.is_empty():
+				break
+			usable.pick_random().pressed.emit()
+			await get_tree().process_frame
+	print("   hub ok. gold ", Home.gold, " bag ", Home.bag.size(), " stash ", Home.stash.size(),
+		" skills ", Home.grind_xp.keys().map(func(k): return "%s%d" % [k, Home.skill_level(k)]))
+	main.hub.show_hub()
+
+
+func _check_save_roundtrip() -> void:
+	Home.save()
+	var gold := Home.gold
+	var bag := Home.bag.size()
+	Home.load_save()
+	if Home.gold != gold or Home.bag.size() != bag:
+		print("ERROR: save roundtrip changed data")
+	for item in Home.bag + Home.gear.values():
+		if not item.rarity is int:
+			print("ERROR: item rarity is not an int after load")
+			return
+	print("save roundtrip ok")

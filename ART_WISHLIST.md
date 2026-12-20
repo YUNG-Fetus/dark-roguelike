@@ -28,3 +28,9 @@ Target style: **16-bit pixel art, grimdark**. Hero is 16x24 px today and drawn
 
 ## Audio (later)
 - Hits, executions, bone crunches, ambient dread, music for map, battle, boss
+
+## Hub (Embervale)
+- A painted or pixel world map background with the 8 locations (currently coloured boxes on dark tiles)
+- One static scene illustration per place: Town Square, Shop, Trainer, Stash, Tavern, Forge, Shrine, Expedition Gate (currently rectangles listed in data/hub.json)
+- Item icons for every slot and rarity for the inventory tiles
+- Skill icons for the 15 grindable skills

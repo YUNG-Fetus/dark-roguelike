@@ -17,6 +17,8 @@ var xp_to_next := 6
 var pending_level_ups := 0  # level-ups waiting to be picked after a fight
 var pending_evolutions: Array = []  # evolution tiers (1, 2, 3) waiting to be picked
 var rerolls := 0            # card rerolls left this run
+var danger_index := 0       # which danger level this expedition is on
+var grind_xp := {}          # xp earned this expedition for grindable skills, banked at home afterwards
 var kills := 0
 
 var gear := {}              # slot name -> item Dictionary
@@ -32,7 +34,9 @@ var curse := 0              # permanent max HP lost to dark bargains
 var stats := {}
 
 
-func new_run(weapon_type: String) -> void:
+## Start an expedition from the hub: you take the gear you wear at home.
+func begin_expedition(danger: int) -> void:
+	danger_index = danger
 	stage = 0
 	gold = 0
 	xp = 0
@@ -42,21 +46,46 @@ func new_run(weapon_type: String) -> void:
 	pending_evolutions = []
 	rerolls = int(Meta.bonus("rerolls"))
 	kills = 0
-	gear = {}
+	gear = Home.gear.duplicate()
 	backpack = []
 	new_loot = []
 	skills = {}
 	evolutions = {}
+	grind_xp = {}
 	darkness = 0
 	sharpen = 0
 	curse = 0
-	var starter := ItemFactory.make_item("weapon", 0, 0, weapon_type)
-	starter.attack = 4
-	gear["weapon"] = starter
-	if Meta.bonus("start_item") > 0.0:   # meta perk: begin with a Magic helm
+	if Meta.bonus("start_item") > 0.0 and not gear.has("helm"):   # meta perk: begin with a Magic helm
 		gear["helm"] = ItemFactory.make_item("helm", 1, 0)
 	refresh()
 	hp = stats.max_hp
+
+
+## Forget the last expedition, so the hub shows your plain home stats.
+func clear_run() -> void:
+	skills = {}
+	evolutions = {}
+	level = 1
+	darkness = 0
+	sharpen = 0
+	curse = 0
+	gear = Home.gear.duplicate()
+	refresh()
+	hp = stats.max_hp
+
+
+## Remember xp for a grindable skill. It is banked at home when the expedition ends.
+func train(skill_id: String, amount: float) -> void:
+	grind_xp[skill_id] = grind_xp.get(skill_id, 0.0) + amount
+
+
+## The item "level" used when rolling loot: deeper stage and higher danger = better.
+func item_stage() -> int:
+	return stage + int(Home.danger(danger_index).loot_stage)
+
+
+func loot_luck() -> float:
+	return Home.grind_effects().get("loot_luck", 0.0)
 
 
 ## Recalculate stats and keep HP inside the new maximum.
@@ -120,6 +149,10 @@ func calc_stats(with_gear: Dictionary) -> Dictionary:
 	# Permanent meta-tree bonuses.
 	for key in ["dmg_pct", "max_hp", "armor", "crit"]:
 		_add(fx, key, Meta.bonus(key))
+	# Grindable skill levels and the meal you ate at the tavern.
+	for source in [Home.grind_effects(), Home.meal_effects()]:
+		for key in source:
+			_add(fx, key, source[key])
 
 	var s := {"powers": {}}
 	s.attack = 5.0 + gear_attack
@@ -193,7 +226,7 @@ func tag_points(tag: String, skip_skill := "") -> int:
 	var evo_defs := GameData.evolutions()
 	for id in evolutions:
 		total += int(evo_defs[id].get("tags", {}).get(tag, 0))
-	return total
+	return total + Home.tag_bonus(tag)
 
 
 ## All tags you have points in, best first: [["fire", 5], ["blade", 2]]
@@ -414,5 +447,5 @@ func apply_effect(effect: Dictionary) -> void:
 	curse += effect.get("curse", 0)
 	pending_level_ups += effect.get("skill_pick", 0)
 	if effect.has("loot"):
-		new_loot.append(ItemFactory.roll_item(stage, 0.0, effect.loot[1], effect.loot[0]))
+		new_loot.append(ItemFactory.roll_item(item_stage(), 0.0, effect.loot[1], effect.loot[0]))
 	refresh()

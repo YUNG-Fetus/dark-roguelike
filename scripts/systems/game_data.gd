@@ -136,6 +136,21 @@ static func build_id() -> String:
 	return "dev"
 
 
+## Grindable skills (data/grind.json) and the hub (data/hub.json).
+static func grind() -> Dictionary:
+	return _load("grind")
+
+
+static func hub() -> Dictionary:
+	return _load("hub")
+
+
+## Total xp needed to REACH a level (level 1 = 0). RuneScape-style rising curve.
+static func xp_for_level(level: int) -> int:
+	var g := grind()
+	return roundi(g.xp_base * pow(level - 1, g.xp_power))
+
+
 const TAG_COLORS := {
 	"fire": Color("ff8a3a"), "frost": Color("8fd8ff"), "blade": Color("d8d2bc"),
 	"volley": Color("b6e06a"), "blood": Color("e0322a"), "ward": Color("6aa0ff"), "swift": Color("c890ff"),
@@ -186,6 +201,9 @@ static func describe_effects(effects: Dictionary, times := 1.0) -> PackedStringA
 			"arc": out.append("%d%% chance to arc lightning on hit" % roundi(v * 100))
 			"berserk": out.append("Up to +%d%% damage as your HP drops" % roundi(v * 100))
 			"hex": out.append("Hits curse foes: +%d%% damage taken" % roundi(v * 100))
+			"gold_pct": out.append("+%d%% gold" % roundi(v * 100))
+			"loot_luck": out.append("+%d%% better loot odds" % roundi(v * 100))
+			"forge_discount": out.append("-%d%% Forge cost" % roundi(v * 100))
 			"pierce": out.append("Projectiles pierce foes")
 			"chain": out.append("Projectiles arc lightning")
 			_: out.append("%s %s" % [key, str(v)])

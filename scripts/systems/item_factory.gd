@@ -23,7 +23,7 @@ static func make_item(slot: String, rarity: int, stage: int, weapon_type := "") 
 	var item := {
 		"id": _next_id, "slot": slot, "rarity": rarity, "name": "",
 		"type": "", "attack": 0, "armor": 0, "hp": 0,
-		"affixes": [], "power": "", "power_text": "", "value": 0,
+		"affixes": [], "power": "", "power_text": "", "value": 0, "plus": 0,
 	}
 
 	# Base stats for each slot.
@@ -120,3 +120,34 @@ static func describe(item: Dictionary) -> PackedStringArray:
 
 static func rarity_color(item: Dictionary) -> Color:
 	return GameData.RARITIES[item.rarity].color
+
+
+## The name to show: "Iron Helm +2".
+static func display_name(item: Dictionary) -> String:
+	return item.name if item.get("plus", 0) <= 0 else "%s +%d" % [item.name, item.plus]
+
+
+## After loading from a save every number comes back as a float. Make the
+## ones used as counts or array indexes into ints again, and keep ids unique.
+static func normalize(item: Dictionary) -> Dictionary:
+	for key in ["id", "rarity", "attack", "armor", "hp", "value", "plus"]:
+		item[key] = int(item.get(key, 0))
+	for a in item.affixes:
+		a.value = int(a.value)
+	_next_id = max(_next_id, item.id)
+	return item
+
+
+## Make an item +1 stronger. Returns false if it is already at "max_plus".
+static func enhance(item: Dictionary, max_plus: int) -> bool:
+	if item.plus >= max_plus:
+		return false
+	item.plus += 1
+	if item.attack > 0:
+		item.attack += max(1, roundi(item.attack * 0.12))
+	if item.armor > 0:
+		item.armor += max(1, roundi(item.armor * 0.12))
+	if item.hp > 0:
+		item.hp += max(1, roundi(item.hp * 0.12))
+	item.value = roundi(item.value * 1.25)
+	return true

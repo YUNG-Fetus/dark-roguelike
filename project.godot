@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Meta="*res://scripts/autoload/meta.gd"
+Home="*res://scripts/autoload/home.gd"
 Run="*res://scripts/autoload/run_state.gd"
 
 [display]

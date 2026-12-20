@@ -26,11 +26,14 @@ var level_choices: Array = []   # so keys 1/2/3 can pick a skill
 var level_callback: Callable
 var evo_choices: Array = []     # evolution cards currently on screen
 var evo_tier := 1
+var hub: HubScreens            # the home map and its places (scripts/hub_screens.gd)
+var in_expedition := false
 
 
 func _ready() -> void:
 	theme = _make_theme()
 	_build_layout()
+	hub = HubScreens.new(self)
 	show_start()
 
 
@@ -76,23 +79,28 @@ func _build_layout() -> void:
 # SCREENS
 # ===========================================================================
 
+## First screen. New characters pick a starting weapon; otherwise go home.
 func show_start() -> void:
+	if Home.started:
+		hub.show_hub()
+		return
 	_clear()
 	_title("Crypt of Embers")
-	_text("Descend through seven stages. Your hero fights on their own. You choose the path, the gear, the skills, and who your hero becomes.")
+	_text("A dark crypt lies beneath the village of Embervale. Gear up, descend, and come home with what you can carry.")
 	_heading("Choose a starting weapon")
 	var row := _row()
 	for type in GameData.WEAPONS:
 		var w: Dictionary = GameData.WEAPONS[type]
-		_card(row, w.name, w.desc, TEXT, start_run.bind(type))
+		_card(row, w.name, w.desc, TEXT, func():
+			Home.new_game(type)
+			hub.show_hub())
 	_text("Build: %s" % GameData.build_id(), DIM)
-	_heading("Between runs")
-	var meta_row := _row()
-	_card(meta_row, "Meta Tree", "Spend Ember Shards on permanent upgrades.\nShards: %d    Best stage: %d" % [Meta.shards, Meta.best_stage], GOLD, show_meta)
 
 
-func start_run(weapon_type: String) -> void:
-	Run.new_run(weapon_type)
+## Leave the hub and descend. "danger" is an index into data/hub.json "danger".
+func start_expedition(danger: int) -> void:
+	Run.begin_expedition(danger)
+	in_expedition = true
 	show_map()
 
 
@@ -139,14 +147,14 @@ func enter_node(node_kind: String) -> void:
 		"camp":
 			show_camp()
 		"merchant":
-			shop_items = [ItemFactory.make_item("weapon", 1, Run.stage), ItemFactory.make_item("armor", 1, Run.stage),
-				ItemFactory.roll_item(Run.stage, 1.5), ItemFactory.roll_item(Run.stage, 2.5)]
+			shop_items = [ItemFactory.make_item("weapon", 1, Run.item_stage()), ItemFactory.make_item("armor", 1, Run.item_stage()),
+				ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()), ItemFactory.roll_item(Run.item_stage(), 2.5 + Run.loot_luck())]
 			for item in shop_items:
 				item.price = roundi(item.value * 3.2)
 			show_merchant()
 		"cache":
-			Run.new_loot.append(ItemFactory.roll_item(Run.stage, 1.5))
-			Run.new_loot.append(ItemFactory.roll_item(Run.stage, 1.5))
+			Run.new_loot.append(ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()))
+			Run.new_loot.append(ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()))
 			show_spoils("You pry the cache open.")
 
 
@@ -169,7 +177,7 @@ func _on_battle_finished(won: bool, kind: String) -> void:
 	if not won:
 		show_end(false)
 		return
-	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct")))
+	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct") + Home.grind_effects().get("gold_pct", 0.0)) * Home.danger(Run.danger_index).gold)
 	Run.gold += reward
 	Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.35)
 	var msg := "Victory. +%d gold, %d item%s dropped. You recover some HP." % [reward, dropped, "" if dropped == 1 else "s"]
@@ -385,16 +393,24 @@ func show_merchant() -> void:
 
 
 func show_end(won: bool) -> void:
+	var summary := Home.finish_expedition(won, Run.danger_index)
 	_clear()
 	_title("The crypt is yours" if won else "You have fallen")
-	_text("Stage %d of %d, level %d, %d kills, %s." % [min(Run.stage + 1, GameData.STAGE_COUNT), GameData.STAGE_COUNT, Run.level, Run.kills, Run.oath_name()])
-	var names := []
-	for slot in GameData.SLOTS:
-		names.append(Run.gear[slot].name if Run.gear.has(slot) else "none")
-	_text("Build: " + " / ".join(names), DIM)
-	var earned := Meta.award_run(won)
-	_text("+%d Ember Shards (you now have %d). Spend them in the Meta Tree." % [earned, Meta.shards], GOLD)
-	_button(content, "New run", show_start)
+	_text("Stage %d of %d, level %d, %d kills." % [min(Run.stage + 1, GameData.STAGE_COUNT), GameData.STAGE_COUNT, Run.level, Run.kills])
+	_heading("You return home with")
+	_text("%d gold%s" % [summary.gold, "" if won else " (you lost half on the way back)"], GOLD)
+	if summary.kept.size() > 0:
+		_text("%d item%s: %s" % [summary.kept.size(), "" if summary.kept.size() == 1 else "s", ", ".join(summary.kept.map(func(i): return ItemFactory.display_name(i)))])
+	if summary.lost.size() > 0:
+		_text("Lost in the dark: %s" % ", ".join(summary.lost.map(func(i): return ItemFactory.display_name(i))), Color("ff6a5a"))
+	if summary.sold > 0:
+		_text("No room, so extra items were sold for %dg." % summary.sold, DIM)
+	for id in summary.levels:
+		_text("%s skill level up: now %d" % [GameData.grind().skills[id].name, Home.skill_level(id)], Color("6fe07f"))
+	_text("+%d Ember Shards (you now have %d)." % [summary.shards, Meta.shards], GOLD)
+	_button(content, "Return to Embervale", func():
+		Run.clear_run()
+		hub.show_hub())
 
 
 # --- meta tree ---------------------------------------------------------------
@@ -473,7 +489,11 @@ func _refresh_side() -> void:
 	info.fit_content = true
 	info.scroll_active = false
 	info.add_theme_font_size_override("normal_font_size", 13)
-	var t := "Level %d    Gold [color=#e0a43a]%d[/color]\n" % [Run.level, Run.gold]
+	var t := ""
+	if in_expedition:
+		t = "Level %d    Gold [color=#e0a43a]%d[/color]\n" % [Run.level, Run.gold]
+	else:
+		t = "Gold [color=#e0a43a]%d[/color]\n" % Home.gold
 	t += "HP %d / %d\nDamage/s %.1f    Armor %d    Crit %d%%\n\n" % [ceili(Run.hp), roundi(s.max_hp), s.dps, s.armor, roundi(s.crit * 100)]
 	for slot in GameData.SLOTS:
 		if Run.gear.has(slot):
@@ -491,7 +511,7 @@ func _refresh_side() -> void:
 	for entry in Run.tag_summary():
 		tag_bits.append("[color=#%s]%s %d[/color]" % [GameData.tag_color(entry[0]).to_html(false), GameData.tags()[entry[0]], entry[1]])
 	t += "\nTags: " + (", ".join(tag_bits) if not tag_bits.is_empty() else "none")
-	t += "\nBackpack: %d" % Run.backpack.size()
+	t += "\nBackpack: %d" % (Run.backpack.size() if in_expedition else Home.bag.size())
 	info.text = t
 	side_panel.add_child(info)
 
@@ -607,7 +627,7 @@ func _item_card(parent: Node, item: Dictionary) -> VBoxContainer:
 	label.scroll_active = false
 	label.add_theme_font_size_override("normal_font_size", 13)
 	var kind: String = GameData.WEAPONS[item.type].name if item.slot == "weapon" else item.slot.capitalize()
-	var t := "[color=#%s][b]%s[/b][/color]\n[color=#8a8070]%s %s[/color]\n" % [color.to_html(false), item.name, GameData.RARITIES[item.rarity].name, kind]
+	var t := "[color=#%s][b]%s[/b][/color]\n[color=#8a8070]%s %s[/color]\n" % [color.to_html(false), ItemFactory.display_name(item), GameData.RARITIES[item.rarity].name, kind]
 	for line in ItemFactory.describe(item):
 		t += "- %s\n" % line
 	if item.power_text != "":

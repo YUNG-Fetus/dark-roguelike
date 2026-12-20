@@ -59,8 +59,8 @@ func buy(id: String) -> void:
 
 ## Called when a run ends. Returns the shards earned (also saved).
 ## GUESS: formula, tune it. Deeper runs and wins pay more.
-func award_run(won: bool) -> int:
-	var earned := 2 * Run.stage + Run.kills / 4 + Run.level + (25 if won else 0)
+func award_run(won: bool, multiplier := 1.0) -> int:
+	var earned := roundi((2 * Run.stage + Run.kills / 4 + Run.level + (25 if won else 0)) * multiplier)
 	shards += earned
 	runs += 1
 	best_stage = max(best_stage, Run.stage + 1)

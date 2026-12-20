@@ -1,0 +1,458 @@
+{
+ "max_level": 30,
+ "xp_base": 30,
+ "xp_power": 1.7,
+ "skills": {
+  "blade": {
+   "name": "Blade",
+   "desc": "Trained by swinging swords and axes and by Blade skills.",
+   "per_level": {
+    "dmg_pct": 0.004
+   },
+   "tag": "blade",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Blade point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Blade point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Blade point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Blade points (mastery)"
+    }
+   ]
+  },
+  "volley": {
+   "name": "Volley",
+   "desc": "Trained by firing bows and staves and by Volley skills.",
+   "per_level": {
+    "crit": 0.002
+   },
+   "tag": "volley",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Volley point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Volley point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Volley point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Volley points (mastery)"
+    }
+   ]
+  },
+  "fire": {
+   "name": "Fire",
+   "desc": "Trained by burning foes and using Fire skills.",
+   "per_level": {
+    "hit_burst": 0.003
+   },
+   "tag": "fire",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Fire point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Fire point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Fire point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Fire points (mastery)"
+    }
+   ]
+  },
+  "frost": {
+   "name": "Frost",
+   "desc": "Trained by chilling foes and using Frost skills.",
+   "per_level": {
+    "shatter": 0.004
+   },
+   "tag": "frost",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Frost point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Frost point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Frost point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Frost points (mastery)"
+    }
+   ]
+  },
+  "blood": {
+   "name": "Blood",
+   "desc": "Trained by drawing blood and using Blood skills.",
+   "per_level": {
+    "lifesteal": 0.001
+   },
+   "tag": "blood",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Blood point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Blood point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Blood point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Blood points (mastery)"
+    }
+   ]
+  },
+  "ward": {
+   "name": "Ward",
+   "desc": "Trained by taking hits and using Ward skills.",
+   "per_level": {
+    "armor": 0.5,
+    "max_hp": 1.5
+   },
+   "tag": "ward",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Ward point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Ward point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Ward point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Ward points (mastery)"
+    }
+   ]
+  },
+  "swift": {
+   "name": "Swift",
+   "desc": "Trained by dodging and using Swift skills.",
+   "per_level": {
+    "attack_speed": 0.003
+   },
+   "tag": "swift",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Swift point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Swift point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Swift point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Swift points (mastery)"
+    }
+   ]
+  },
+  "poison": {
+   "name": "Poison",
+   "desc": "Trained by poisoning foes and using Poison skills.",
+   "per_level": {
+    "dmg_pct": 0.003
+   },
+   "tag": "poison",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Poison point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Poison point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Poison point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Poison points (mastery)"
+    }
+   ]
+  },
+  "shadow": {
+   "name": "Shadow",
+   "desc": "Trained by ambushing foes and using Shadow skills.",
+   "per_level": {
+    "dodge": 0.002,
+    "crit": 0.001
+   },
+   "tag": "shadow",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Shadow point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Shadow point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Shadow point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Shadow points (mastery)"
+    }
+   ]
+  },
+  "holy": {
+   "name": "Holy",
+   "desc": "Trained by smiting champions and using Holy skills.",
+   "per_level": {
+    "bane": 0.004
+   },
+   "tag": "holy",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Holy point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Holy point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Holy point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Holy points (mastery)"
+    }
+   ]
+  },
+  "lightning": {
+   "name": "Lightning",
+   "desc": "Trained by arcing lightning and using Lightning skills.",
+   "per_level": {
+    "arc": 0.003
+   },
+   "tag": "lightning",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Lightning point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Lightning point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Lightning point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Lightning points (mastery)"
+    }
+   ]
+  },
+  "beast": {
+   "name": "Beast",
+   "desc": "Trained by fighting hurt and using Beast skills.",
+   "per_level": {
+    "max_hp": 2
+   },
+   "tag": "beast",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Beast point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Beast point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Beast point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Beast points (mastery)"
+    }
+   ]
+  },
+  "curse": {
+   "name": "Curse",
+   "desc": "Trained by cursing foes and using Curse skills.",
+   "per_level": {
+    "hex": 0.002
+   },
+   "tag": "curse",
+   "kind": "combat",
+   "milestones": [
+    {
+     "level": 5,
+     "tag_points": 1,
+     "text": "+1 permanent Curse point in every expedition"
+    },
+    {
+     "level": 10,
+     "tag_points": 1,
+     "text": "+1 more Curse point"
+    },
+    {
+     "level": 20,
+     "tag_points": 1,
+     "text": "+1 more Curse point"
+    },
+    {
+     "level": 30,
+     "tag_points": 2,
+     "text": "+2 more Curse points (mastery)"
+    }
+   ]
+  },
+  "scavenging": {
+   "name": "Scavenging",
+   "desc": "Trained by finding loot and gold on expeditions.",
+   "per_level": {
+    "gold_pct": 0.01,
+    "loot_luck": 0.03
+   },
+   "tag": null,
+   "kind": "gather",
+   "milestones": [
+    {
+     "level": 10,
+     "text": "Shops stock one more item"
+    },
+    {
+     "level": 20,
+     "text": "Shops stock another item"
+    }
+   ]
+  },
+  "smithing": {
+   "name": "Smithing",
+   "desc": "Trained by enhancing gear at the Forge.",
+   "per_level": {
+    "forge_discount": 0.015
+   },
+   "tag": null,
+   "kind": "craft",
+   "milestones": [
+    {
+     "level": 10,
+     "max_plus": 1,
+     "text": "Gear can be enhanced to +1 higher"
+    },
+    {
+     "level": 20,
+     "max_plus": 1,
+     "text": "Gear can be enhanced to +1 higher"
+    },
+    {
+     "level": 30,
+     "max_plus": 1,
+     "text": "Gear can be enhanced to +1 higher"
+    }
+   ]
+  }
+ }
+}
