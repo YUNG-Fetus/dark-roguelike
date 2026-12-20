@@ -210,7 +210,8 @@ func _spawn_enemy() -> void:
 	var st := Run.stage
 	var is_boss: bool = o.get("boss", false)
 	var champion: bool = o.get("elite", false) and not is_boss
-	var hp: float = d.hp * (1.0 + 0.22 * st) * (3.0 if champion else 1.0)
+	var danger: Dictionary = Home.danger(Run.danger_index)
+	var hp: float = d.hp * (1.0 + 0.22 * st) * (3.0 if champion else 1.0) * danger.enemy_hp
 	# Enemies walk in from the right, top or bottom edge.
 	var pos := Vector2(ARENA.x + 8, randf() * ARENA.y)
 	match randi() % 3:
@@ -222,7 +223,7 @@ func _spawn_enemy() -> void:
 		"type": o.type, "pos": pos, "hp": hp, "max_hp": hp,
 		"radius": d.radius * ENEMY_SCALE * (1.3 if champion else 1.0),
 		"elite": o.get("elite", false), "boss": is_boss,
-		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0),
+		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0) * danger.enemy_dmg,
 		"burn": 0.0, "chill": 0.0, "poison": 0.0, "curse": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
 		"phase": randf() * 6.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
 	})
@@ -315,21 +316,35 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		if stats.powers.has("crit_burst"):
 			_burst(e.pos, dmg * 0.4)
 	_hurt(e, dmg, color)
+	Run.train("blade" if stats.weapon_type in ["sword", "axe"] else "volley", 1.0)
 	if stats.burn > 0:
 		e.burn = 2.5
+	if stats.burn > 0:
+		Run.train("fire", 0.5)
 	if stats.chill > 0:
 		e.chill = 2.0
+		Run.train("frost", 0.5)
 	if stats.poison > 0:
 		e.poison = 3.5
+		Run.train("poison", 0.5)
 	if stats.hex > 0.0:
 		e.curse = 4.0
+		Run.train("curse", 0.5)
 	if stats.arc > 0.0 and randf() < stats.arc:         # Lightning: arc to a nearby foe
 		var other := _nearest(e.pos, e)
 		if not other.is_empty() and e.pos.distance_to(other.pos) < 55.0:
+			Run.train("lightning", 1.5)
 			effects.append({"kind": "line", "pos": e.pos, "to": other.pos, "life": 0.12, "color": Color("ffe14a")})
 			_hurt(other, dmg * 0.5, Color("ffe14a"))
 	if stats.lifesteal > 0.0:
 		_heal(dmg * stats.lifesteal)
+		Run.train("blood", 0.3)
+	if stats.opener > 0.0 and e.hp >= e.max_hp * 0.9:
+		Run.train("shadow", 1.0)
+	if stats.bane > 0.0 and e.elite:
+		Run.train("holy", 1.5)
+	if stats.berserk > 0.0 and Run.hp < stats.max_hp * 0.7:
+		Run.train("beast", 1.0)
 	if stats.hit_burst > 0.0:                       # Cinder Heart and friends
 		_burst(e.pos, dmg * stats.hit_burst)
 	_spray(e.pos + Vector2(0, -e.radius), 3, 30.0, e.pos.y)
@@ -362,11 +377,13 @@ func _hit_hero(dmg: float, source := {}) -> void:
 		return
 	if randf() < stats.dodge:                       # dodge chance from swift skills
 		hero.invuln = 0.15
+		Run.train("swift", 3.0)
 		_float_text(hero.pos + Vector2(0, -28), "DODGE", Color("c890ff"))
 		return
 	hero.invuln = 0.25
 	dmg *= 1.0 - stats.armor / (stats.armor + 45.0)
 	Run.hp -= dmg
+	Run.train("ward", dmg * 0.4)
 	shake = max(shake, 0.1)
 	_spray(hero.pos + Vector2(0, -12), 6, 50.0, hero.pos.y)
 	_float_text(hero.pos + Vector2(0, -28), "-%d" % roundi(dmg), Color("ff5a4a"))
@@ -564,6 +581,12 @@ func _kill(e: Dictionary) -> void:
 	if Run.add_xp(GameData.ENEMIES[e.type].xp):
 		_float_text(hero.pos + Vector2(0, -40), "LEVEL UP", Color("6fe07f"), 12)
 	gold_earned += 1 + (4 if e.elite else 0)
+	# Grindable skills: every tag you are building trains a little on each kill.
+	for tag in GameData.tags():
+		var points := Run.tag_points(tag)
+		if points > 0:
+			Run.train(tag, float(min(points, 10)))
+	Run.train("scavenging", 1.0 + (4.0 if e.elite else 0.0))
 	if stats.kill_heal > 0.0:
 		_heal(stats.kill_heal)
 	if stats.contagion > 0.0 and e.poison > 0.0:     # poison jumps to nearby foes
@@ -594,8 +617,9 @@ func _kill(e: Dictionary) -> void:
 	elif randf() < 0.3:
 		count = 1
 	for i in count:
-		var luck := 2.5 if e.boss else (1.5 if e.elite else 0.0)
-		var item := ItemFactory.roll_item(Run.stage, luck, 3 if e.boss and i == 0 else -1)
+		var luck := (2.5 if e.boss else (1.5 if e.elite else 0.0)) + Run.loot_luck()
+		var item := ItemFactory.roll_item(Run.item_stage(), luck, 3 if e.boss and i == 0 else -1)
+		Run.train("scavenging", 6.0)
 		Run.new_loot.append(item)
 		drops += 1
 		effects.append({"kind": "beam", "pos": e.pos + Vector2(randf_range(-6, 6), 0), "life": 0.9, "color": ItemFactory.rarity_color(item)})

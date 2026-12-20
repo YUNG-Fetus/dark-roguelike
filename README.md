@@ -18,6 +18,14 @@ Every change that lands on `main` is rebuilt automatically as a web game. Open t
 link on the repo's **Settings > Pages** screen and refresh it to see the newest version.
 No downloading or importing needed. (To change the game itself you still use Godot, as above.)
 
+## The world and expeditions
+
+You live in **Embervale**, a clickable map. Places: Town Square, **Shop**, **Trainer** (your grindable skills),
+**Stash** (inventory), **Tavern** (meals that buff your next expedition), **Forge** (enhance gear), the
+**Shrine of Embers** (meta tree) and the **Expedition Gate**. Gear you wear at home goes with you;
+the staged crypt run is an *expedition*. When it ends, gold, items and skill xp come home. If you die you keep what you
+wear, half your gold, and each carried item has a 50% chance to be lost.
+
 ## How to play
 
 * Pick a starting weapon, then pick a path on the map each stage.
@@ -42,6 +50,9 @@ No downloading or importing needed. (To change the game itself you still use God
 | `scripts/systems/item_factory.gd` | Random loot generation. |
 | `scripts/systems/pixel_art.gd` | Placeholder pixel art drawn from text, with layered hero gear. |
 | `data/skills.json`, `data/evolutions.json`, `data/meta.json` | **Skills, evolutions and the meta tree.** Add or tweak entries here, no code needed. |
+| `scripts/autoload/home.gd` | Your character at home: gold, gear, backpack, stash, skill xp, saving. |
+| `scripts/hub_screens.gd` | The world map and every place on it. |
+| `data/hub.json`, `data/grind.json` | Places and scenes, meals, danger levels; grindable skills and their levels. |
 | `scripts/autoload/meta.gd` | Saving and the meta tree logic. |
 | `ART_WISHLIST.md` | The art we would need to replace the placeholders. |
 

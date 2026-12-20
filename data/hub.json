@@ -1,0 +1,701 @@
+{
+ "locations": {
+  "town": {
+   "name": "Town Square",
+   "pos": [
+    0.5,
+    0.5
+   ],
+   "color": "e8dcc8",
+   "desc": "The heart of the village. Notices, news, and your overview.",
+   "scene": {
+    "sky": "2a2438",
+    "ground": "3a3040",
+    "props": [
+     {
+      "r": [
+       20,
+       14,
+       30,
+       26
+      ],
+      "c": "4a3a2e"
+     },
+     {
+      "r": [
+       20,
+       10,
+       30,
+       5
+      ],
+      "c": "6a2222"
+     },
+     {
+      "r": [
+       100,
+       16,
+       34,
+       24
+      ],
+      "c": "3a3a4a"
+     },
+     {
+      "r": [
+       100,
+       12,
+       34,
+       5
+      ],
+      "c": "2a2a38"
+     },
+     {
+      "r": [
+       74,
+       22,
+       10,
+       18
+      ],
+      "c": "6a6a7a"
+     },
+     {
+      "r": [
+       76,
+       18,
+       6,
+       5
+      ],
+      "c": "9a9aa8"
+     }
+    ]
+   }
+  },
+  "shop": {
+   "name": "Shop",
+   "pos": [
+    0.22,
+    0.32
+   ],
+   "color": "4aa66a",
+   "desc": "Buy gear. New stock arrives after every expedition.",
+   "scene": {
+    "sky": "1c2a22",
+    "ground": "2a3a30",
+    "props": [
+     {
+      "r": [
+       10,
+       18,
+       140,
+       5
+      ],
+      "c": "4a3a2e"
+     },
+     {
+      "r": [
+       16,
+       6,
+       12,
+       12
+      ],
+      "c": "c0392b"
+     },
+     {
+      "r": [
+       40,
+       8,
+       10,
+       10
+      ],
+      "c": "5aa0ff"
+     },
+     {
+      "r": [
+       70,
+       6,
+       14,
+       12
+      ],
+      "c": "e0a43a"
+     },
+     {
+      "r": [
+       110,
+       9,
+       10,
+       9
+      ],
+      "c": "c870ff"
+     },
+     {
+      "r": [
+       0,
+       30,
+       160,
+       10
+      ],
+      "c": "3a2a1c"
+     },
+     {
+      "r": [
+       60,
+       24,
+       40,
+       6
+      ],
+      "c": "6b4a2a"
+     }
+    ]
+   }
+  },
+  "trainer": {
+   "name": "Trainer",
+   "pos": [
+    0.78,
+    0.3
+   ],
+   "color": "e0a43a",
+   "desc": "Your skills improve here. Everything you do on expeditions trains them.",
+   "scene": {
+    "sky": "2a2418",
+    "ground": "3a301c",
+    "props": [
+     {
+      "r": [
+       30,
+       14,
+       6,
+       24
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       24,
+       10,
+       18,
+       8
+      ],
+      "c": "8a7a5a"
+     },
+     {
+      "r": [
+       100,
+       12,
+       4,
+       26
+      ],
+      "c": "8a8a9a"
+     },
+     {
+      "r": [
+       110,
+       14,
+       4,
+       24
+      ],
+      "c": "8a8a9a"
+     },
+     {
+      "r": [
+       120,
+       16,
+       4,
+       22
+      ],
+      "c": "8a8a9a"
+     },
+     {
+      "r": [
+       96,
+       36,
+       34,
+       3
+      ],
+      "c": "4a3a2e"
+     }
+    ]
+   }
+  },
+  "stash": {
+   "name": "Stash",
+   "pos": [
+    0.2,
+    0.72
+   ],
+   "color": "6aa0ff",
+   "desc": "Manage your gear, backpack and stored items.",
+   "scene": {
+    "sky": "1c2030",
+    "ground": "2a2e40",
+    "props": [
+     {
+      "r": [
+       14,
+       22,
+       30,
+       16
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       14,
+       22,
+       30,
+       4
+      ],
+      "c": "8a6a3a"
+     },
+     {
+      "r": [
+       56,
+       16,
+       36,
+       22
+      ],
+      "c": "5a3a22"
+     },
+     {
+      "r": [
+       56,
+       16,
+       36,
+       5
+      ],
+      "c": "8a6a3a"
+     },
+     {
+      "r": [
+       104,
+       24,
+       28,
+       14
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       104,
+       24,
+       28,
+       4
+      ],
+      "c": "8a6a3a"
+     }
+    ]
+   }
+  },
+  "tavern": {
+   "name": "Tavern",
+   "pos": [
+    0.8,
+    0.7
+   ],
+   "color": "d9732b",
+   "desc": "Hot meals give a bonus on your next expedition.",
+   "scene": {
+    "sky": "2a1c14",
+    "ground": "4a2e1c",
+    "props": [
+     {
+      "r": [
+       0,
+       0,
+       160,
+       6
+      ],
+      "c": "3a2414"
+     },
+     {
+      "r": [
+       16,
+       26,
+       28,
+       3
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       22,
+       29,
+       3,
+       10
+      ],
+      "c": "4a3220"
+     },
+     {
+      "r": [
+       36,
+       29,
+       3,
+       10
+      ],
+      "c": "4a3220"
+     },
+     {
+      "r": [
+       24,
+       22,
+       5,
+       5
+      ],
+      "c": "e0a43a"
+     },
+     {
+      "r": [
+       100,
+       26,
+       28,
+       3
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       106,
+       29,
+       3,
+       10
+      ],
+      "c": "4a3220"
+     },
+     {
+      "r": [
+       120,
+       29,
+       3,
+       10
+      ],
+      "c": "4a3220"
+     },
+     {
+      "r": [
+       70,
+       6,
+       20,
+       16
+      ],
+      "c": "ff8a3a"
+     }
+    ]
+   }
+  },
+  "forge": {
+   "name": "Forge",
+   "pos": [
+    0.5,
+    0.82
+   ],
+   "color": "c0392b",
+   "desc": "Enhance your gear with gold. Smithing grows with use.",
+   "scene": {
+    "sky": "2a1414",
+    "ground": "3a1e1e",
+    "props": [
+     {
+      "r": [
+       60,
+       10,
+       40,
+       26
+      ],
+      "c": "2a2a34"
+     },
+     {
+      "r": [
+       66,
+       16,
+       28,
+       14
+      ],
+      "c": "ff6a2a"
+     },
+     {
+      "r": [
+       70,
+       20,
+       20,
+       8
+      ],
+      "c": "ffcf4a"
+     },
+     {
+      "r": [
+       20,
+       28,
+       30,
+       6
+      ],
+      "c": "5a5a6a"
+     },
+     {
+      "r": [
+       24,
+       22,
+       22,
+       6
+      ],
+      "c": "7a7a8a"
+     },
+     {
+      "r": [
+       110,
+       20,
+       6,
+       18
+      ],
+      "c": "6b4a2a"
+     },
+     {
+      "r": [
+       104,
+       16,
+       18,
+       5
+      ],
+      "c": "8a8a9a"
+     }
+    ]
+   }
+  },
+  "shrine": {
+   "name": "Shrine of Embers",
+   "pos": [
+    0.5,
+    0.22
+   ],
+   "color": "c870ff",
+   "desc": "Spend Ember Shards on permanent upgrades.",
+   "scene": {
+    "sky": "1c142a",
+    "ground": "2a1e3a",
+    "props": [
+     {
+      "r": [
+       68,
+       16,
+       24,
+       22
+      ],
+      "c": "3a3048"
+     },
+     {
+      "r": [
+       72,
+       10,
+       16,
+       8
+      ],
+      "c": "4a3a5a"
+     },
+     {
+      "r": [
+       76,
+       4,
+       8,
+       8
+      ],
+      "c": "ff8a3a"
+     },
+     {
+      "r": [
+       78,
+       2,
+       4,
+       4
+      ],
+      "c": "ffcf4a"
+     },
+     {
+      "r": [
+       30,
+       26,
+       6,
+       12
+      ],
+      "c": "4a3a5a"
+     },
+     {
+      "r": [
+       124,
+       26,
+       6,
+       12
+      ],
+      "c": "4a3a5a"
+     }
+    ]
+   }
+  },
+  "gate": {
+   "name": "Expedition Gate",
+   "pos": [
+    0.88,
+    0.5
+   ],
+   "color": "ff3a3a",
+   "desc": "Descend into the Crypt of Embers.",
+   "scene": {
+    "sky": "140a14",
+    "ground": "2a1420",
+    "props": [
+     {
+      "r": [
+       50,
+       6,
+       60,
+       34
+      ],
+      "c": "2a2230"
+     },
+     {
+      "r": [
+       62,
+       14,
+       36,
+       26
+      ],
+      "c": "0a060c"
+     },
+     {
+      "r": [
+       56,
+       6,
+       48,
+       8
+      ],
+      "c": "3a3040"
+     },
+     {
+      "r": [
+       44,
+       34,
+       12,
+       6
+      ],
+      "c": "4a4050"
+     },
+     {
+      "r": [
+       104,
+       34,
+       12,
+       6
+      ],
+      "c": "4a4050"
+     },
+     {
+      "r": [
+       72,
+       22,
+       16,
+       16
+      ],
+      "c": "1a0c14"
+     }
+    ]
+   }
+  }
+ },
+ "paths": [
+  [
+   "town",
+   "shop"
+  ],
+  [
+   "town",
+   "trainer"
+  ],
+  [
+   "town",
+   "stash"
+  ],
+  [
+   "town",
+   "tavern"
+  ],
+  [
+   "town",
+   "forge"
+  ],
+  [
+   "town",
+   "shrine"
+  ],
+  [
+   "town",
+   "gate"
+  ]
+ ],
+ "meals": [
+  {
+   "id": "stew",
+   "name": "Hearty Stew",
+   "cost": 25,
+   "desc": "Warm and filling.",
+   "effects": {
+    "max_hp": 40
+   }
+  },
+  {
+   "id": "roast",
+   "name": "Spiced Roast",
+   "cost": 40,
+   "desc": "Fire in the belly.",
+   "effects": {
+    "dmg_pct": 0.1
+   }
+  },
+  {
+   "id": "brew",
+   "name": "Black Brew",
+   "cost": 40,
+   "desc": "Quickens the blood.",
+   "effects": {
+    "attack_speed": 0.1,
+    "move": 0.1
+   }
+  },
+  {
+   "id": "feast",
+   "name": "Grave Feast",
+   "cost": 90,
+   "desc": "A meal fit for the dead.",
+   "effects": {
+    "max_hp": 60,
+    "dmg_pct": 0.12,
+    "regen": 1.0
+   }
+  }
+ ],
+ "danger": [
+  {
+   "name": "Normal",
+   "desc": "The crypt as it is.",
+   "enemy_hp": 1.0,
+   "enemy_dmg": 1.0,
+   "loot_stage": 0,
+   "gold": 1.0,
+   "shards": 1.0
+  },
+  {
+   "name": "Cursed",
+   "desc": "Foes are tougher, loot is better. Unlocks after clearing Normal.",
+   "enemy_hp": 1.4,
+   "enemy_dmg": 1.25,
+   "loot_stage": 2,
+   "gold": 1.4,
+   "shards": 1.5
+  },
+  {
+   "name": "Nightmare",
+   "desc": "Brutal foes, rich rewards. Unlocks after clearing Cursed.",
+   "enemy_hp": 2.0,
+   "enemy_dmg": 1.6,
+   "loot_stage": 4,
+   "gold": 2.0,
+   "shards": 2.5
+  }
+ ]
+}
