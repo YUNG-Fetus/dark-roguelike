@@ -6,7 +6,13 @@
   "volley": "Volley",
   "blood": "Blood",
   "ward": "Ward",
-  "swift": "Swift"
+  "swift": "Swift",
+  "poison": "Poison",
+  "shadow": "Shadow",
+  "holy": "Holy",
+  "lightning": "Lightning",
+  "beast": "Beast",
+  "curse": "Curse"
  },
  "skills": {
   "edge": {
@@ -393,6 +399,422 @@
    },
    "requires_evolution": [
     "nightstalker"
+   ]
+  },
+  "viper": {
+   "name": "Viper's Kiss",
+   "tags": [
+    "poison"
+   ],
+   "max": 4,
+   "desc": "Your hits poison foes.",
+   "effects": {
+    "poison": 1
+   },
+   "per_tag": {
+    "poison": {
+     "dmg_pct": 0.015
+    }
+   }
+  },
+  "contagion": {
+   "name": "Contagion",
+   "tags": [
+    "poison"
+   ],
+   "max": 3,
+   "desc": "Poisoned foes spread it when they die.",
+   "effects": {
+    "contagion": 1
+   }
+  },
+  "toxblood": {
+   "name": "Toxic Blood",
+   "tags": [
+    "poison",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Venom in your veins.",
+   "effects": {
+    "poison": 1,
+    "lifesteal": 0.01
+   }
+  },
+  "rot": {
+   "name": "Rot",
+   "tags": [
+    "poison",
+    "curse"
+   ],
+   "max": 3,
+   "desc": "Rotting flesh bruises easily.",
+   "effects": {
+    "poison": 1,
+    "hex": 0.04
+   }
+  },
+  "cutpurse": {
+   "name": "Cutpurse's Edge",
+   "tags": [
+    "shadow",
+    "blade"
+   ],
+   "max": 3,
+   "desc": "Strike unhurt foes first.",
+   "effects": {
+    "opener": 0.25
+   }
+  },
+  "veil": {
+   "name": "Veil of Night",
+   "tags": [
+    "shadow"
+   ],
+   "max": 4,
+   "desc": "Fade from sight.",
+   "effects": {
+    "dodge": 0.05
+   },
+   "per_tag": {
+    "shadow": {
+     "dodge": 0.01
+    }
+   }
+  },
+  "umbral": {
+   "name": "Umbral Blades",
+   "tags": [
+    "shadow",
+    "blade"
+   ],
+   "max": 4,
+   "desc": "Cut where it hurts.",
+   "effects": {
+    "crit": 0.04,
+    "crit_dmg": 0.15
+   }
+  },
+  "gloom": {
+   "name": "Gloom Step",
+   "tags": [
+    "shadow",
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Quick through the dark.",
+   "effects": {
+    "move": 0.1,
+    "dodge": 0.03
+   }
+  },
+  "flame": {
+   "name": "Sacred Flame",
+   "tags": [
+    "holy",
+    "fire"
+   ],
+   "max": 3,
+   "desc": "Righteous fire.",
+   "effects": {
+    "hit_burst": 0.08,
+    "bane": 0.1
+   }
+  },
+  "blessed": {
+   "name": "Blessed Mail",
+   "tags": [
+    "holy",
+    "ward"
+   ],
+   "max": 3,
+   "desc": "Armor that mends.",
+   "effects": {
+    "armor": 2,
+    "regen": 0.6
+   }
+  },
+  "judge": {
+   "name": "Judgement",
+   "tags": [
+    "holy"
+   ],
+   "max": 4,
+   "desc": "Smite champions and bosses.",
+   "effects": {
+    "bane": 0.2
+   },
+   "per_tag": {
+    "holy": {
+     "bane": 0.02
+    }
+   }
+  },
+  "radiant": {
+   "name": "Radiant Strikes",
+   "tags": [
+    "holy"
+   ],
+   "max": 3,
+   "desc": "Heal when you crit.",
+   "effects": {
+    "crit_heal": 2,
+    "crit": 0.03
+   }
+  },
+  "static": {
+   "name": "Static Charge",
+   "tags": [
+    "lightning"
+   ],
+   "max": 4,
+   "desc": "Hits arc to a nearby foe.",
+   "effects": {
+    "arc": 0.12
+   },
+   "per_tag": {
+    "lightning": {
+     "arc": 0.01
+    }
+   }
+  },
+  "thunder": {
+   "name": "Thunderstep",
+   "tags": [
+    "lightning",
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Fast as a bolt.",
+   "effects": {
+    "attack_speed": 0.08,
+    "move": 0.08
+   }
+  },
+  "conduit": {
+   "name": "Conduit",
+   "tags": [
+    "lightning",
+    "volley"
+   ],
+   "max": 3,
+   "desc": "Sparks on every shot.",
+   "effects": {
+    "crit": 0.04,
+    "arc": 0.08
+   }
+  },
+  "overload": {
+   "name": "Overload",
+   "tags": [
+    "lightning"
+   ],
+   "max": 3,
+   "desc": "Power surges on crits.",
+   "effects": {
+    "crit_dmg": 0.2,
+    "crit_heal": 1
+   }
+  },
+  "pelt": {
+   "name": "Predator's Hide",
+   "tags": [
+    "beast",
+    "ward"
+   ],
+   "max": 4,
+   "desc": "Thick pelt, quick healing.",
+   "effects": {
+    "max_hp": 20,
+    "regen": 0.5
+   }
+  },
+  "bloodrage": {
+   "name": "Bloodrage",
+   "tags": [
+    "beast",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Hit harder the more hurt you are.",
+   "effects": {
+    "berserk": 0.35
+   }
+  },
+  "pack": {
+   "name": "Pack Hunter",
+   "tags": [
+    "beast",
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Run them down.",
+   "effects": {
+    "attack_speed": 0.08,
+    "move": 0.06
+   }
+  },
+  "maul": {
+   "name": "Maul",
+   "tags": [
+    "beast",
+    "blade"
+   ],
+   "max": 4,
+   "desc": "Savage blows.",
+   "effects": {
+    "dmg_pct": 0.12,
+    "crit_dmg": 0.1
+   },
+   "per_tag": {
+    "beast": {
+     "dmg_pct": 0.015
+    }
+   }
+  },
+  "hex": {
+   "name": "Hex",
+   "tags": [
+    "curse"
+   ],
+   "max": 4,
+   "desc": "Your hits curse foes, so they take more damage from everything.",
+   "effects": {
+    "hex": 0.08
+   },
+   "per_tag": {
+    "curse": {
+     "hex": 0.008
+    }
+   }
+  },
+  "wither": {
+   "name": "Withering Gaze",
+   "tags": [
+    "curse",
+    "shadow"
+   ],
+   "max": 3,
+   "desc": "Cursed foes cannot touch you.",
+   "effects": {
+    "hex": 0.05,
+    "dodge": 0.03
+   }
+  },
+  "tithe": {
+   "name": "Soul Tithe",
+   "tags": [
+    "curse",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Kills pay you back.",
+   "effects": {
+    "hex": 0.04,
+    "kill_heal": 1.5
+   }
+  },
+  "graverime": {
+   "name": "Grave Chill",
+   "tags": [
+    "curse",
+    "frost"
+   ],
+   "max": 3,
+   "desc": "A cold, cursed touch.",
+   "effects": {
+    "chill": 1,
+    "hex": 0.04
+   }
+  },
+  "cloud": {
+   "name": "Plague Cloud",
+   "tags": [
+    "poison"
+   ],
+   "max": 3,
+   "desc": "A cloud of rot follows you.",
+   "effects": {
+    "poison": 1,
+    "contagion": 1
+   },
+   "requires_evolution": [
+    "plaguebearer"
+   ]
+  },
+  "shadowmeld": {
+   "name": "Shadowmeld",
+   "tags": [
+    "shadow"
+   ],
+   "max": 3,
+   "desc": "One with the dark.",
+   "effects": {
+    "opener": 0.3,
+    "dodge": 0.05
+   },
+   "requires_evolution": [
+    "shade"
+   ]
+  },
+  "dawn": {
+   "name": "Hammer of Dawn",
+   "tags": [
+    "holy"
+   ],
+   "max": 3,
+   "desc": "Heavy, holy blows.",
+   "effects": {
+    "bane": 0.25,
+    "crit_heal": 2
+   },
+   "requires_evolution": [
+    "templar"
+   ]
+  },
+  "thunderlord": {
+   "name": "Thunderlord",
+   "tags": [
+    "lightning"
+   ],
+   "max": 3,
+   "desc": "Lightning answers you.",
+   "effects": {
+    "arc": 0.15,
+    "crit": 0.03
+   },
+   "requires_evolution": [
+    "stormcaller"
+   ]
+  },
+  "feral": {
+   "name": "Feral Rage",
+   "tags": [
+    "beast"
+   ],
+   "max": 3,
+   "desc": "Let the beast out.",
+   "effects": {
+    "berserk": 0.3,
+    "attack_speed": 0.05
+   },
+   "requires_evolution": [
+    "beastmaster"
+   ]
+  },
+  "doom": {
+   "name": "Doom Mark",
+   "tags": [
+    "curse"
+   ],
+   "max": 3,
+   "desc": "Marked for death.",
+   "effects": {
+    "hex": 0.1,
+    "execute": 0.15
+   },
+   "requires_evolution": [
+    "hexer"
    ]
   }
  }

@@ -23,7 +23,7 @@ No downloading or importing needed. (To change the game itself you still use God
 * Pick a starting weapon, then pick a path on the map each stage.
 * Fights are automatic. Watch, and press **1 / 2 / 3** (or click) to change the battle speed.
 * After fights: equip or scrap loot, and pick a skill on each level-up (keys 1, 2, 3 work too).
-* Every level-up offers **5 skill cards**. Skills carry **tags** (Fire, Frost, Blade, Volley, Blood, Ward, Swift); matching tags boost each other and make you more likely to be offered that tag again.
+* Every level-up offers **5 skill cards**. Skills carry **tags** (Fire, Frost, Blade, Volley, Blood, Ward, Swift, Poison, Shadow, Holy, Lightning, Beast, Curse); matching tags boost each other and make you more likely to be offered that tag again.
 * At levels **5, 10 and 15** you **evolve**: pick 1 of 3 evolution cards (tiers 1 to 3). What you can pick depends on your skills, and your pick reshapes which skills you are offered afterwards.
 * After every run you earn **Ember Shards**, spent in the **Meta Tree** on the main menu. Progress is saved automatically.
 * Event choices push you toward a light or dark oath, which changes your cape and bonuses.
@@ -49,3 +49,7 @@ No downloading or importing needed. (To change the game itself you still use God
 
 * Placeholder art is drawn by code, so there are no image files yet.
 * Numbers marked as guesses in comments (matchup thresholds, balance) need tuning by feel.
+
+## Testing
+
+`godot --headless --path . res://tests/smoke.tscn` plays full runs automatically and prints a summary. Look for lines starting with `ERROR` or `WARN`.

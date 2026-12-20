@@ -146,6 +146,14 @@ func calc_stats(with_gear: Dictionary) -> Dictionary:
 	s.thorns = fx.get("thorns", 0.0)
 	s.regen = fx.get("regen", 0.0)
 	s.dodge = min(0.5, fx.get("dodge", 0.0))
+	s.poison = int(fx.get("poison", 0.0))
+	s.contagion = fx.get("contagion", 0.0)
+	s.opener = fx.get("opener", 0.0)
+	s.bane = fx.get("bane", 0.0)
+	s.crit_heal = fx.get("crit_heal", 0.0)
+	s.arc = min(0.8, fx.get("arc", 0.0))
+	s.berserk = fx.get("berserk", 0.0)
+	s.hex = fx.get("hex", 0.0)
 	for key in ["pierce", "chain", "crit_burst"]:
 		if fx.get(key, 0.0) > 0.0:
 			s.powers[key] = true

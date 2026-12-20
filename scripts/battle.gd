@@ -223,7 +223,7 @@ func _spawn_enemy() -> void:
 		"radius": d.radius * ENEMY_SCALE * (1.3 if champion else 1.0),
 		"elite": o.get("elite", false), "boss": is_boss,
 		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0),
-		"burn": 0.0, "chill": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
+		"burn": 0.0, "chill": 0.0, "poison": 0.0, "curse": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
 		"phase": randf() * 6.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
 	})
 
@@ -300,10 +300,18 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		dmg *= 1.0 + stats.shatter
 	if stats.execute > 0.0 and e.hp < e.max_hp * 0.3:   # Headsman: finish the wounded
 		dmg *= 1.0 + stats.execute
+	if stats.opener > 0.0 and e.hp >= e.max_hp * 0.9:   # Shadow: the first blow
+		dmg *= 1.0 + stats.opener
+	if stats.bane > 0.0 and e.elite:                    # Holy: smite champions and bosses
+		dmg *= 1.0 + stats.bane
+	if stats.berserk > 0.0:                             # Beast: rage as HP drops
+		dmg *= 1.0 + stats.berserk * (1.0 - clamp(Run.hp / stats.max_hp, 0.0, 1.0))
 	var color := Color.WHITE
 	if randf() < stats.crit:
 		dmg *= 1.0 + stats.crit_dmg
 		color = Color("ffe060")
+		if stats.crit_heal > 0.0:
+			_heal(stats.crit_heal)
 		if stats.powers.has("crit_burst"):
 			_burst(e.pos, dmg * 0.4)
 	_hurt(e, dmg, color)
@@ -311,6 +319,15 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		e.burn = 2.5
 	if stats.chill > 0:
 		e.chill = 2.0
+	if stats.poison > 0:
+		e.poison = 3.5
+	if stats.hex > 0.0:
+		e.curse = 4.0
+	if stats.arc > 0.0 and randf() < stats.arc:         # Lightning: arc to a nearby foe
+		var other := _nearest(e.pos, e)
+		if not other.is_empty() and e.pos.distance_to(other.pos) < 55.0:
+			effects.append({"kind": "line", "pos": e.pos, "to": other.pos, "life": 0.12, "color": Color("ffe14a")})
+			_hurt(other, dmg * 0.5, Color("ffe14a"))
 	if stats.lifesteal > 0.0:
 		_heal(dmg * stats.lifesteal)
 	if stats.hit_burst > 0.0:                       # Cinder Heart and friends
@@ -319,6 +336,8 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 
 
 func _hurt(e: Dictionary, dmg: float, color := Color.WHITE) -> void:
+	if e.curse > 0.0:
+		dmg *= 1.0 + stats.hex
 	e.hp -= dmg
 	e.flash = 0.08
 	e.last_hit = dmg
@@ -484,6 +503,13 @@ func _enemies_step(dt: float) -> void:
 		if e.entered and not e.boss:
 			e.pos = e.pos.clamp(Vector2(8, 10), Vector2(ARENA.x - 8, ARENA.y - 4))
 
+		if e.poison > 0.0:
+			e.poison -= dt
+			e.hp -= (2.0 + stats.attack * 0.3) * stats.poison * dt
+			if randf() < 0.1:
+				_sparks(e.pos + Vector2(0, -4), Color("8ae04a"), 1, 12.0)
+		if e.curse > 0.0:
+			e.curse -= dt
 		if e.burn > 0.0:
 			e.burn -= dt
 			e.hp -= (3.0 + 3.0 * stats.burn) * (1.0 + 0.2 * Run.stage) * dt
@@ -540,6 +566,10 @@ func _kill(e: Dictionary) -> void:
 	gold_earned += 1 + (4 if e.elite else 0)
 	if stats.kill_heal > 0.0:
 		_heal(stats.kill_heal)
+	if stats.contagion > 0.0 and e.poison > 0.0:     # poison jumps to nearby foes
+		for o in enemies:
+			if not is_same(o, e) and o.hp > 0.0 and o.pos.distance_to(e.pos) < 45.0:
+				o.poison = 3.5
 	if stats.spread > 0.0 and e.burn > 0.0:          # Wildfire: burning foes explode
 		_burst(e.pos, stats.attack * (1.0 + stats.dmg_pct) * 3.0 * stats.spread)
 	if randf() < stats.kill_heal_chance:
@@ -798,6 +828,10 @@ func _draw_enemy(e: Dictionary) -> void:
 		tint = Color(1, 0.7, 0.5)
 	elif e.chill > 0.0:
 		tint = Color(0.6, 0.85, 1)
+	elif e.poison > 0.0:
+		tint = Color(0.6, 1, 0.55)
+	elif e.curse > 0.0:
+		tint = Color(0.9, 0.6, 1)
 	var flip := -1.0 if e.pos.x > hero.pos.x else 1.0
 	draw_set_transform(e.pos.round() + Vector2(0, bob), 0.0, Vector2(scale * flip, scale))
 	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)

@@ -694,6 +694,545 @@
     "any_evolution": []
    },
    "fallback": true
+  },
+  "plaguebearer": {
+   "name": "Plaguebearer",
+   "tier": 1,
+   "desc": "You carry the rot.",
+   "effects": {
+    "poison": 1,
+    "dmg_pct": 0.06
+   },
+   "tags": {
+    "poison": 2
+   },
+   "requires": {
+    "tags": {
+     "poison": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "poison": 2.5
+   },
+   "suppress_tags": {
+    "holy": 0.4
+   }
+  },
+  "shade": {
+   "name": "Shade",
+   "tier": 1,
+   "desc": "A knife in the dark.",
+   "effects": {
+    "opener": 0.2,
+    "dodge": 0.06
+   },
+   "tags": {
+    "shadow": 2
+   },
+   "requires": {
+    "tags": {
+     "shadow": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "shadow": 2.5
+   },
+   "suppress_tags": {
+    "holy": 0.5
+   }
+  },
+  "templar": {
+   "name": "Templar",
+   "tier": 1,
+   "desc": "The light is a weapon.",
+   "effects": {
+    "bane": 0.15,
+    "armor": 3,
+    "regen": 0.5
+   },
+   "tags": {
+    "holy": 2
+   },
+   "requires": {
+    "tags": {
+     "holy": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "holy": 2.5
+   },
+   "suppress_tags": {
+    "curse": 0.4,
+    "poison": 0.5
+   }
+  },
+  "stormcaller": {
+   "name": "Stormcaller",
+   "tier": 1,
+   "desc": "Lightning obeys.",
+   "effects": {
+    "arc": 0.15,
+    "attack_speed": 0.06
+   },
+   "tags": {
+    "lightning": 2
+   },
+   "requires": {
+    "tags": {
+     "lightning": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "lightning": 2.5
+   }
+  },
+  "beastmaster": {
+   "name": "Beastmaster",
+   "tier": 1,
+   "desc": "The wild lives in you.",
+   "effects": {
+    "max_hp": 30,
+    "berserk": 0.2
+   },
+   "tags": {
+    "beast": 2
+   },
+   "requires": {
+    "tags": {
+     "beast": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "beast": 2.5
+   }
+  },
+  "hexer": {
+   "name": "Hexer",
+   "tier": 1,
+   "desc": "A whispered curse.",
+   "effects": {
+    "hex": 0.08,
+    "dmg_pct": 0.05
+   },
+   "tags": {
+    "curse": 2
+   },
+   "requires": {
+    "tags": {
+     "curse": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "curse": 2.5
+   },
+   "suppress_tags": {
+    "holy": 0.4
+   }
+  },
+  "pestilence": {
+   "name": "Pestilence Lord",
+   "tier": 2,
+   "desc": "Plague made flesh.",
+   "effects": {
+    "poison": 1,
+    "contagion": 1,
+    "dmg_pct": 0.1
+   },
+   "tags": {
+    "poison": 3
+   },
+   "requires": {
+    "tags": {
+     "poison": 4
+    },
+    "any_evolution": [
+     "plaguebearer"
+    ]
+   },
+   "boost_tags": {
+    "poison": 2.0
+   }
+  },
+  "nightblade": {
+   "name": "Nightblade",
+   "tier": 2,
+   "desc": "Death from nowhere.",
+   "effects": {
+    "opener": 0.3,
+    "crit": 0.08,
+    "dodge": 0.08
+   },
+   "tags": {
+    "shadow": 3
+   },
+   "requires": {
+    "tags": {
+     "shadow": 4
+    },
+    "any_evolution": [
+     "shade"
+    ]
+   },
+   "boost_tags": {
+    "shadow": 2.0
+   }
+  },
+  "crusader": {
+   "name": "Crusader",
+   "tier": 2,
+   "desc": "Armored faith.",
+   "effects": {
+    "bane": 0.25,
+    "armor": 5,
+    "crit_heal": 3
+   },
+   "tags": {
+    "holy": 3
+   },
+   "requires": {
+    "tags": {
+     "holy": 4
+    },
+    "any_evolution": [
+     "templar"
+    ]
+   },
+   "boost_tags": {
+    "holy": 2.0
+   }
+  },
+  "tempest": {
+   "name": "Tempest",
+   "tier": 2,
+   "desc": "The storm walks.",
+   "effects": {
+    "arc": 0.2,
+    "attack_speed": 0.1,
+    "crit": 0.05
+   },
+   "tags": {
+    "lightning": 3
+   },
+   "requires": {
+    "tags": {
+     "lightning": 4
+    },
+    "any_evolution": [
+     "stormcaller"
+    ]
+   },
+   "boost_tags": {
+    "lightning": 2.0
+   }
+  },
+  "alpha": {
+   "name": "Alpha",
+   "tier": 2,
+   "desc": "The pack follows.",
+   "effects": {
+    "berserk": 0.3,
+    "max_hp": 50,
+    "attack_speed": 0.08
+   },
+   "tags": {
+    "beast": 3
+   },
+   "requires": {
+    "tags": {
+     "beast": 4
+    },
+    "any_evolution": [
+     "beastmaster"
+    ]
+   },
+   "boost_tags": {
+    "beast": 2.0
+   }
+  },
+  "warlock": {
+   "name": "Warlock",
+   "tier": 2,
+   "desc": "Curses compound.",
+   "effects": {
+    "hex": 0.12,
+    "poison": 1,
+    "lifesteal": 0.02
+   },
+   "tags": {
+    "curse": 3
+   },
+   "requires": {
+    "tags": {
+     "curse": 4
+    },
+    "any_evolution": [
+     "hexer"
+    ]
+   },
+   "boost_tags": {
+    "curse": 2.0
+   }
+  },
+  "venomshade": {
+   "name": "Venomshade",
+   "tier": 2,
+   "desc": "Poison and shadow. Needs both.",
+   "effects": {
+    "poison": 1,
+    "opener": 0.25,
+    "crit": 0.06
+   },
+   "tags": {
+    "poison": 2,
+    "shadow": 2
+   },
+   "requires": {
+    "tags": {
+     "poison": 3,
+     "shadow": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "poison": 1.8,
+    "shadow": 1.8
+   }
+  },
+  "stormfire": {
+   "name": "Stormfire Adept",
+   "tier": 2,
+   "desc": "Fire and lightning. Needs both.",
+   "effects": {
+    "burn": 1,
+    "arc": 0.15,
+    "hit_burst": 0.1,
+    "dmg_pct": 0.1
+   },
+   "tags": {
+    "fire": 2,
+    "lightning": 2
+   },
+   "requires": {
+    "tags": {
+     "fire": 3,
+     "lightning": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "fire": 1.8,
+    "lightning": 1.8
+   }
+  },
+  "dawnblade": {
+   "name": "Dawnblade",
+   "tier": 2,
+   "desc": "Holy steel. Needs both Holy and Blade.",
+   "effects": {
+    "bane": 0.2,
+    "dmg_pct": 0.15,
+    "crit_heal": 2
+   },
+   "tags": {
+    "holy": 2,
+    "blade": 2
+   },
+   "requires": {
+    "tags": {
+     "holy": 3,
+     "blade": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "holy": 1.8,
+    "blade": 1.8
+   }
+  },
+  "wildhunt": {
+   "name": "Wild Hunt",
+   "tier": 2,
+   "desc": "Fast and ferocious. Needs both Beast and Swift.",
+   "effects": {
+    "berserk": 0.25,
+    "attack_speed": 0.15,
+    "move": 0.12
+   },
+   "tags": {
+    "beast": 2,
+    "swift": 2
+   },
+   "requires": {
+    "tags": {
+     "beast": 3,
+     "swift": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "beast": 1.8,
+    "swift": 1.8
+   }
+  },
+  "plaguesovereign": {
+   "name": "Plague Sovereign",
+   "tier": 3,
+   "desc": "A kingdom of rot.",
+   "effects": {
+    "poison": 2,
+    "contagion": 1,
+    "hex": 0.1,
+    "dmg_pct": 0.2
+   },
+   "tags": {
+    "poison": 3
+   },
+   "requires": {
+    "tags": {
+     "poison": 6
+    },
+    "any_evolution": [
+     "pestilence"
+    ]
+   },
+   "boost_tags": {
+    "poison": 2.0
+   }
+  },
+  "eclipse": {
+   "name": "Eclipse",
+   "tier": 3,
+   "desc": "The sun goes out.",
+   "effects": {
+    "opener": 0.4,
+    "crit": 0.12,
+    "crit_dmg": 0.4,
+    "dodge": 0.1
+   },
+   "tags": {
+    "shadow": 3
+   },
+   "requires": {
+    "tags": {
+     "shadow": 6
+    },
+    "any_evolution": [
+     "nightblade",
+     "venomshade"
+    ]
+   },
+   "boost_tags": {
+    "shadow": 2.0
+   }
+  },
+  "radiantjudge": {
+   "name": "Radiant Judge",
+   "tier": 3,
+   "desc": "A verdict of light.",
+   "effects": {
+    "bane": 0.4,
+    "crit_heal": 4,
+    "regen": 2,
+    "dmg_pct": 0.2
+   },
+   "tags": {
+    "holy": 3
+   },
+   "requires": {
+    "tags": {
+     "holy": 6
+    },
+    "any_evolution": [
+     "crusader",
+     "dawnblade"
+    ]
+   },
+   "boost_tags": {
+    "holy": 2.0
+   }
+  },
+  "stormlord": {
+   "name": "Stormlord",
+   "tier": 3,
+   "desc": "You are the thunder.",
+   "effects": {
+    "arc": 0.3,
+    "chain": 1,
+    "attack_speed": 0.15,
+    "crit_dmg": 0.3
+   },
+   "tags": {
+    "lightning": 3
+   },
+   "requires": {
+    "tags": {
+     "lightning": 6
+    },
+    "any_evolution": [
+     "tempest",
+     "stormfire"
+    ]
+   },
+   "boost_tags": {
+    "lightning": 2.0
+   }
+  },
+  "primalavatar": {
+   "name": "Primal Avatar",
+   "tier": 3,
+   "desc": "The beast wears you.",
+   "effects": {
+    "berserk": 0.5,
+    "max_hp": 100,
+    "lifesteal": 0.04,
+    "attack_speed": 0.12
+   },
+   "tags": {
+    "beast": 3
+   },
+   "requires": {
+    "tags": {
+     "beast": 6
+    },
+    "any_evolution": [
+     "alpha",
+     "wildhunt"
+    ]
+   },
+   "boost_tags": {
+    "beast": 2.0
+   }
+  },
+  "doomcaller": {
+   "name": "Doomcaller",
+   "tier": 3,
+   "desc": "Your word is law, and doom.",
+   "effects": {
+    "hex": 0.25,
+    "execute": 0.3,
+    "poison": 1,
+    "dmg_pct": 0.15
+   },
+   "tags": {
+    "curse": 3
+   },
+   "requires": {
+    "tags": {
+     "curse": 6
+    },
+    "any_evolution": [
+     "warlock"
+    ]
+   },
+   "boost_tags": {
+    "curse": 2.0
+   }
   }
  }
 }
