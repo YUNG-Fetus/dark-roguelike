@@ -126,6 +126,16 @@ static func meta_nodes() -> Dictionary:
 	return _load("meta").nodes
 
 
+## Which build is running. The web build stamps this file at publish time;
+## when you run from the Godot editor it just says "dev".
+static func build_id() -> String:
+	if FileAccess.file_exists("res://data/build.json"):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/build.json"))
+		if parsed is Dictionary:
+			return str(parsed.get("build", "dev"))
+	return "dev"
+
+
 const TAG_COLORS := {
 	"fire": Color("ff8a3a"), "frost": Color("8fd8ff"), "blade": Color("d8d2bc"),
 	"volley": Color("b6e06a"), "blood": Color("e0322a"), "ward": Color("6aa0ff"), "swift": Color("c890ff"),

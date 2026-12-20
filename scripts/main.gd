@@ -85,6 +85,7 @@ func show_start() -> void:
 	for type in GameData.WEAPONS:
 		var w: Dictionary = GameData.WEAPONS[type]
 		_card(row, w.name, w.desc, TEXT, start_run.bind(type))
+	_text("Build: %s" % GameData.build_id(), DIM)
 	_heading("Between runs")
 	var meta_row := _row()
 	_card(meta_row, "Meta Tree", "Spend Ember Shards on permanent upgrades.\nShards: %d    Best stage: %d" % [Meta.shards, Meta.best_stage], GOLD, show_meta)

@@ -39,10 +39,24 @@ jobs:
 
       - name: Export the web build
         run: |
+          BUILD=${GITHUB_SHA::7}
+          # Stamp the build id so the game can show which version you are playing.
+          echo "{\"build\": \"$BUILD\"}" > data/build.json
           mkdir -p build/web
           ./Godot_v${GODOT_VERSION}_linux.x86_64 --headless --import || true
-          ./Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release Web build/web/index.html
-          test -f build/web/index.html
+          # Every build gets its own file names (game-<id>.js, .wasm, .pck), so the
+          # browser can never reuse an old copy. index.html just forwards to it.
+          ./Godot_v${GODOT_VERSION}_linux.x86_64 --headless --export-release Web build/web/game-$BUILD.html
+          test -f build/web/game-$BUILD.html
+          cat > build/web/index.html <<HTML
+          <!DOCTYPE html>
+          <html><head><meta charset="utf-8">
+          <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+          <meta http-equiv="refresh" content="0; url=game-$BUILD.html">
+          <title>Crypt of Embers</title></head>
+          <body style="background:#0d0a12;color:#e8dcc8;font-family:sans-serif">Loading build $BUILD...
+          <script>location.replace("game-$BUILD.html");</script></body></html>
+          HTML
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@v3
