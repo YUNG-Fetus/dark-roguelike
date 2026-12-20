@@ -81,30 +81,96 @@ const BASE_NAMES := {
 }
 
 # ---------------------------------------------------------------------------
-# SKILLS (picked on level up)
+# SKILLS, EVOLUTIONS AND META TREE (loaded from data/*.json)
 # ---------------------------------------------------------------------------
+## These are kept in plain JSON files so you can add a skill by copying one
+## entry and editing it, with no code changes. Open data/skills.json to see.
+## Each file is loaded once and remembered.
 
-const SKILLS := {
-	"edge": {"name": "Keen Edge", "desc": "+25% damage", "max": 4},
-	"haste": {"name": "Quick Hands", "desc": "+20% attack speed", "max": 4},
-	"twin": {"name": "Twin Blades", "desc": "+1 extra arrow or target per attack", "max": 3},
-	"ember": {"name": "Ember Oil", "desc": "Hits set foes ablaze", "max": 3},
-	"frost": {"name": "Frost Rune", "desc": "Hits chill and slow foes", "max": 3},
-	"hide": {"name": "Iron Hide", "desc": "+25 max HP", "max": 3},
-	"leech": {"name": "Blood Pact", "desc": "Chance to heal on kill", "max": 3},
-	"orbit": {"name": "Warding Blades", "desc": "+1 blade circles you", "max": 3},
-	"boots": {"name": "Swiftfoot", "desc": "+15% move speed", "max": 3},
+static var _cache := {}
+
+
+static func _load(file: String) -> Dictionary:
+	if not _cache.has(file):
+		var text := FileAccess.get_file_as_string("res://data/%s.json" % file)
+		var parsed = JSON.parse_string(text)
+		if parsed == null:
+			push_error("Could not read data/%s.json (is the JSON valid?)" % file)
+			parsed = {}
+		_cache[file] = parsed
+	return _cache[file]
+
+
+## id -> {name, tags, max, desc, effects, per_tag, requires_evolution, weapons}
+static func skills() -> Dictionary:
+	return _load("skills").skills
+
+
+## tag id -> display name (Fire, Frost, ...)
+static func tags() -> Dictionary:
+	return _load("skills").tags
+
+
+## id -> {name, tier, desc, effects, tags, requires, boost_tags, suppress_tags, fallback}
+static func evolutions() -> Dictionary:
+	return _load("evolutions").evolutions
+
+
+## [{tier, level}]: the character level at which each evolution tier is offered.
+static func milestones() -> Array:
+	return _load("evolutions").milestones
+
+
+## id -> {name, branch, row, max, cost, desc, effects, requires}
+static func meta_nodes() -> Dictionary:
+	return _load("meta").nodes
+
+
+const TAG_COLORS := {
+	"fire": Color("ff8a3a"), "frost": Color("8fd8ff"), "blade": Color("d8d2bc"),
+	"volley": Color("b6e06a"), "blood": Color("e0322a"), "ward": Color("6aa0ff"), "swift": Color("c890ff"),
 }
 
-## Evolutions unlock when BOTH required skills are at level 2 or more.
-const EVOLUTIONS := {
-	"hellfire": {"name": "Hellfire Volley", "needs": ["ember", "twin"],
-		"desc": "Every hit erupts in a burst of fire."},
-	"winter": {"name": "Winter's Grasp", "needs": ["frost", "haste"],
-		"desc": "A frost nova pulses every 4s, freezing and hurting all nearby."},
-	"reaver": {"name": "Blood Reaver", "needs": ["orbit", "leech"],
-		"desc": "Orbiting blades grow and heal you on hit."},
-}
+
+static func tag_color(tag: String) -> Color:
+	return TAG_COLORS.get(tag, Color.WHITE)
+
+
+## Turn an effects dictionary into readable lines, e.g. {"dmg_pct": 0.15} -> "+15% damage".
+## "times" multiplies each value (used for "per level" vs total).
+static func describe_effects(effects: Dictionary, times := 1.0) -> PackedStringArray:
+	var out := PackedStringArray()
+	for key in effects:
+		var v: float = effects[key] * times
+		match key:
+			"dmg_pct": out.append("+%d%% damage" % roundi(v * 100))
+			"attack_speed": out.append("+%d%% attack speed" % roundi(v * 100))
+			"targets": out.append("+%d extra target%s per attack" % [roundi(v), "" if roundi(v) == 1 else "s"])
+			"burn": out.append("Hits burn (burn power +%d)" % roundi(v))
+			"chill": out.append("Hits chill and slow (+%d)" % roundi(v))
+			"max_hp": out.append("+%d max HP" % roundi(v))
+			"armor": out.append("+%d armor" % roundi(v))
+			"move": out.append("+%d%% move speed" % roundi(v * 100))
+			"crit": out.append("+%d%% crit chance" % roundi(v * 100))
+			"crit_dmg": out.append("+%d%% crit damage" % roundi(v * 100))
+			"lifesteal": out.append("+%.1f%% lifesteal" % (v * 100))
+			"kill_heal_chance": out.append("+%d%% chance to heal on kill" % roundi(v * 100))
+			"kill_heal": out.append("Heal %d HP on kill" % roundi(v))
+			"orbit_blades": out.append("+%d orbiting blade%s" % [roundi(v), "" if roundi(v) == 1 else "s"])
+			"orbit_heal": out.append("Orbiting blades heal you")
+			"hit_burst": out.append("Hits explode for %d%% damage" % roundi(v * 100))
+			"spread": out.append("Burning foes explode on death")
+			"nova": out.append("Frost nova every 4s (power +%d)" % roundi(v))
+			"shatter": out.append("Chilled foes take +%d%% damage" % roundi(v * 100))
+			"execute": out.append("+%d%% damage to foes under 30%% HP" % roundi(v * 100))
+			"thorns": out.append("Attackers take damage (+%d)" % roundi(v))
+			"regen": out.append("Regenerate %.1f HP per second" % v)
+			"dodge": out.append("+%d%% dodge chance" % roundi(v * 100))
+			"pierce": out.append("Projectiles pierce foes")
+			"chain": out.append("Projectiles arc lightning")
+			_: out.append("%s %s" % [key, str(v)])
+	return out
+
 
 # ---------------------------------------------------------------------------
 # MAP NODES (the choices you pick between each stage)

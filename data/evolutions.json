@@ -1,0 +1,699 @@
+{
+ "milestones": [
+  {
+   "tier": 1,
+   "level": 5
+  },
+  {
+   "tier": 2,
+   "level": 10
+  },
+  {
+   "tier": 3,
+   "level": 15
+  }
+ ],
+ "evolutions": {
+  "pyromancer": {
+   "name": "Pyromancer",
+   "tier": 1,
+   "desc": "You master flame.",
+   "effects": {
+    "burn": 1,
+    "dmg_pct": 0.08
+   },
+   "tags": {
+    "fire": 2
+   },
+   "requires": {
+    "tags": {
+     "fire": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "fire": 2.5
+   },
+   "suppress_tags": {
+    "frost": 0.35
+   }
+  },
+  "frostwarden": {
+   "name": "Frostwarden",
+   "tier": 1,
+   "desc": "You become the cold itself.",
+   "effects": {
+    "chill": 1,
+    "armor": 4
+   },
+   "tags": {
+    "frost": 2
+   },
+   "requires": {
+    "tags": {
+     "frost": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "frost": 2.5
+   },
+   "suppress_tags": {
+    "fire": 0.35
+   }
+  },
+  "duelist": {
+   "name": "Duelist",
+   "tier": 1,
+   "desc": "One blade, perfectly kept.",
+   "effects": {
+    "dmg_pct": 0.1,
+    "attack_speed": 0.08
+   },
+   "tags": {
+    "blade": 2
+   },
+   "requires": {
+    "tags": {
+     "blade": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "blade": 2.5
+   },
+   "suppress_tags": {
+    "volley": 0.5
+   }
+  },
+  "marksman": {
+   "name": "Marksman",
+   "tier": 1,
+   "desc": "Death from a distance.",
+   "effects": {
+    "crit": 0.06,
+    "crit_dmg": 0.15
+   },
+   "tags": {
+    "volley": 2
+   },
+   "requires": {
+    "tags": {
+     "volley": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "volley": 2.5
+   },
+   "suppress_tags": {
+    "blade": 0.5
+   }
+  },
+  "bloodletter": {
+   "name": "Bloodletter",
+   "tier": 1,
+   "desc": "Every wound feeds you.",
+   "effects": {
+    "lifesteal": 0.02,
+    "kill_heal_chance": 0.08
+   },
+   "tags": {
+    "blood": 2
+   },
+   "requires": {
+    "tags": {
+     "blood": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "blood": 2.5
+   }
+  },
+  "warden": {
+   "name": "Warden",
+   "tier": 1,
+   "desc": "An immovable wall of iron.",
+   "effects": {
+    "max_hp": 40,
+    "armor": 4
+   },
+   "tags": {
+    "ward": 2
+   },
+   "requires": {
+    "tags": {
+     "ward": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "ward": 2.5
+   },
+   "suppress_tags": {
+    "swift": 0.5
+   }
+  },
+  "nightstalker": {
+   "name": "Nightstalker",
+   "tier": 1,
+   "desc": "Quick, quiet, and gone.",
+   "effects": {
+    "dodge": 0.08,
+    "move": 0.1,
+    "attack_speed": 0.06
+   },
+   "tags": {
+    "swift": 2
+   },
+   "requires": {
+    "tags": {
+     "swift": 2
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "swift": 2.5
+   }
+  },
+  "wanderer": {
+   "name": "Hardened Wanderer",
+   "tier": 1,
+   "desc": "No path chosen, no weakness found. Does not change your skill offers.",
+   "effects": {
+    "max_hp": 25,
+    "dmg_pct": 0.06
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "infernolord": {
+   "name": "Inferno Lord",
+   "tier": 2,
+   "desc": "Your fire spreads and consumes.",
+   "effects": {
+    "hit_burst": 0.2,
+    "burn": 1
+   },
+   "tags": {
+    "fire": 3
+   },
+   "requires": {
+    "tags": {
+     "fire": 4
+    },
+    "any_evolution": [
+     "pyromancer"
+    ]
+   },
+   "boost_tags": {
+    "fire": 2.0
+   },
+   "suppress_tags": {
+    "frost": 0.5
+   }
+  },
+  "rimewrought": {
+   "name": "Rimewrought",
+   "tier": 2,
+   "desc": "Frost that cracks bone.",
+   "effects": {
+    "shatter": 0.3,
+    "chill": 1,
+    "armor": 4
+   },
+   "tags": {
+    "frost": 3
+   },
+   "requires": {
+    "tags": {
+     "frost": 4
+    },
+    "any_evolution": [
+     "frostwarden"
+    ]
+   },
+   "boost_tags": {
+    "frost": 2.0
+   },
+   "suppress_tags": {
+    "fire": 0.5
+   }
+  },
+  "blademaster": {
+   "name": "Blademaster",
+   "tier": 2,
+   "desc": "The blade is an extension of you.",
+   "effects": {
+    "dmg_pct": 0.2,
+    "targets": 1,
+    "execute": 0.2
+   },
+   "tags": {
+    "blade": 3
+   },
+   "requires": {
+    "tags": {
+     "blade": 4
+    },
+    "any_evolution": [
+     "duelist"
+    ]
+   },
+   "boost_tags": {
+    "blade": 2.0
+   }
+  },
+  "deadeye": {
+   "name": "Deadeye",
+   "tier": 2,
+   "desc": "No shot goes wide.",
+   "effects": {
+    "pierce": 1,
+    "crit": 0.08,
+    "crit_dmg": 0.3
+   },
+   "tags": {
+    "volley": 3
+   },
+   "requires": {
+    "tags": {
+     "volley": 4
+    },
+    "any_evolution": [
+     "marksman"
+    ]
+   },
+   "boost_tags": {
+    "volley": 2.0
+   }
+  },
+  "sanguineknight": {
+   "name": "Sanguine Knight",
+   "tier": 2,
+   "desc": "A tide of red answers every blow.",
+   "effects": {
+    "lifesteal": 0.04,
+    "regen": 2
+   },
+   "tags": {
+    "blood": 3
+   },
+   "requires": {
+    "tags": {
+     "blood": 4
+    },
+    "any_evolution": [
+     "bloodletter"
+    ]
+   },
+   "boost_tags": {
+    "blood": 2.0
+   }
+  },
+  "bastion": {
+   "name": "Bastion",
+   "tier": 2,
+   "desc": "Walls bleed on you.",
+   "effects": {
+    "max_hp": 60,
+    "armor": 6,
+    "thorns": 1
+   },
+   "tags": {
+    "ward": 3
+   },
+   "requires": {
+    "tags": {
+     "ward": 4
+    },
+    "any_evolution": [
+     "warden"
+    ]
+   },
+   "boost_tags": {
+    "ward": 2.0
+   }
+  },
+  "phantom": {
+   "name": "Phantom",
+   "tier": 2,
+   "desc": "Hard to hit, harder to see.",
+   "effects": {
+    "dodge": 0.12,
+    "attack_speed": 0.12,
+    "crit": 0.06
+   },
+   "tags": {
+    "swift": 3
+   },
+   "requires": {
+    "tags": {
+     "swift": 4
+    },
+    "any_evolution": [
+     "nightstalker"
+    ]
+   },
+   "boost_tags": {
+    "swift": 2.0
+   }
+  },
+  "emberfrost": {
+   "name": "Emberfrost Adept",
+   "tier": 2,
+   "desc": "Fire and ice, together. Needs both Fire and Frost.",
+   "effects": {
+    "burn": 1,
+    "chill": 1,
+    "dmg_pct": 0.12,
+    "shatter": 0.2
+   },
+   "tags": {
+    "fire": 2,
+    "frost": 2
+   },
+   "requires": {
+    "tags": {
+     "fire": 3,
+     "frost": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "fire": 1.8,
+    "frost": 1.8
+   }
+  },
+  "reaverlord": {
+   "name": "Reaver Lord",
+   "tier": 2,
+   "desc": "Your blades drink. Needs both Blade and Blood.",
+   "effects": {
+    "orbit_blades": 1,
+    "orbit_heal": 1.5,
+    "dmg_pct": 0.1
+   },
+   "tags": {
+    "blade": 2,
+    "blood": 2
+   },
+   "requires": {
+    "tags": {
+     "blade": 3,
+     "blood": 3
+    },
+    "any_evolution": []
+   },
+   "boost_tags": {
+    "blade": 1.8,
+    "blood": 1.8
+   }
+  },
+  "veteran": {
+   "name": "Crypt Veteran",
+   "tier": 2,
+   "desc": "You have seen worse. Does not change your skill offers.",
+   "effects": {
+    "max_hp": 40,
+    "dmg_pct": 0.1,
+    "armor": 2
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "ashenavatar": {
+   "name": "Ashen Avatar",
+   "tier": 3,
+   "desc": "You are the pyre.",
+   "effects": {
+    "hit_burst": 0.3,
+    "burn": 1,
+    "dmg_pct": 0.25,
+    "spread": 0.4
+   },
+   "tags": {
+    "fire": 3
+   },
+   "requires": {
+    "tags": {
+     "fire": 6
+    },
+    "any_evolution": [
+     "infernolord"
+    ]
+   },
+   "boost_tags": {
+    "fire": 2.0
+   }
+  },
+  "winterking": {
+   "name": "Winter Sovereign",
+   "tier": 3,
+   "desc": "A frozen crown.",
+   "effects": {
+    "nova": 2,
+    "shatter": 0.3,
+    "chill": 1,
+    "armor": 6
+   },
+   "tags": {
+    "frost": 3
+   },
+   "requires": {
+    "tags": {
+     "frost": 6
+    },
+    "any_evolution": [
+     "rimewrought",
+     "emberfrost"
+    ]
+   },
+   "boost_tags": {
+    "frost": 2.0
+   }
+  },
+  "thousandcuts": {
+   "name": "Thousand Cuts",
+   "tier": 3,
+   "desc": "Too fast to see.",
+   "effects": {
+    "attack_speed": 0.3,
+    "targets": 2,
+    "dmg_pct": 0.2,
+    "crit": 0.08
+   },
+   "tags": {
+    "blade": 3,
+    "swift": 2
+   },
+   "requires": {
+    "tags": {},
+    "any_evolution": [
+     "blademaster",
+     "phantom"
+    ]
+   },
+   "boost_tags": {
+    "blade": 1.5,
+    "swift": 1.5
+   }
+  },
+  "wraitharcher": {
+   "name": "Wraith Archer",
+   "tier": 3,
+   "desc": "Arrows from the grave.",
+   "effects": {
+    "pierce": 1,
+    "chain": 1,
+    "crit": 0.1,
+    "crit_dmg": 0.4,
+    "targets": 1
+   },
+   "tags": {
+    "volley": 3
+   },
+   "requires": {
+    "tags": {
+     "volley": 6
+    },
+    "any_evolution": [
+     "deadeye"
+    ]
+   },
+   "boost_tags": {
+    "volley": 2.0
+   }
+  },
+  "crimsonsovereign": {
+   "name": "Crimson Sovereign",
+   "tier": 3,
+   "desc": "Rule by blood.",
+   "effects": {
+    "lifesteal": 0.06,
+    "regen": 3,
+    "kill_heal": 4,
+    "dmg_pct": 0.2
+   },
+   "tags": {
+    "blood": 3
+   },
+   "requires": {
+    "tags": {
+     "blood": 6
+    },
+    "any_evolution": [
+     "sanguineknight",
+     "reaverlord"
+    ]
+   },
+   "boost_tags": {
+    "blood": 2.0
+   }
+  },
+  "unbreakable": {
+   "name": "The Unbreakable",
+   "tier": 3,
+   "desc": "Nothing moves you.",
+   "effects": {
+    "max_hp": 100,
+    "armor": 10,
+    "thorns": 2,
+    "regen": 2
+   },
+   "tags": {
+    "ward": 3
+   },
+   "requires": {
+    "tags": {
+     "ward": 6
+    },
+    "any_evolution": [
+     "bastion"
+    ]
+   },
+   "boost_tags": {
+    "ward": 2.0
+   }
+  },
+  "legend": {
+   "name": "Legend of the Crypt",
+   "tier": 3,
+   "desc": "Your name is carved into the walls. Does not change your skill offers.",
+   "effects": {
+    "max_hp": 60,
+    "dmg_pct": 0.15,
+    "crit": 0.05
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "cutthroat": {
+   "name": "Lucky Cutthroat",
+   "tier": 1,
+   "desc": "Dirty fighting pays. Does not change your skill offers.",
+   "effects": {
+    "crit": 0.08,
+    "crit_dmg": 0.15
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "ironwill": {
+   "name": "Iron Will",
+   "tier": 1,
+   "desc": "Stubbornness is a weapon. Does not change your skill offers.",
+   "effects": {
+    "armor": 4,
+    "regen": 1
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "graverobber": {
+   "name": "Grave Robber",
+   "tier": 2,
+   "desc": "Light fingers, fast feet. Does not change your skill offers.",
+   "effects": {
+    "move": 0.15,
+    "dmg_pct": 0.08,
+    "crit": 0.05
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "bloodiron": {
+   "name": "Blood and Iron",
+   "tier": 2,
+   "desc": "Bruised, never broken. Does not change your skill offers.",
+   "effects": {
+    "max_hp": 50,
+    "lifesteal": 0.02,
+    "armor": 3
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "undying": {
+   "name": "The Undying",
+   "tier": 3,
+   "desc": "Death forgets you. Does not change your skill offers.",
+   "effects": {
+    "max_hp": 80,
+    "regen": 3,
+    "armor": 5
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  },
+  "kingslayer": {
+   "name": "Kingslayer",
+   "tier": 3,
+   "desc": "Crowns fall to you. Does not change your skill offers.",
+   "effects": {
+    "dmg_pct": 0.3,
+    "crit": 0.1,
+    "crit_dmg": 0.3
+   },
+   "tags": {},
+   "requires": {
+    "tags": {},
+    "any_evolution": []
+   },
+   "fallback": true
+  }
+ }
+}

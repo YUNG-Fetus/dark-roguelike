@@ -1,0 +1,122 @@
+{
+ "nodes": {
+  "hardy": {
+   "name": "Hardy",
+   "branch": "Body",
+   "row": 0,
+   "max": 5,
+   "cost": 5,
+   "desc": "+10 max HP per rank.",
+   "effects": {
+    "max_hp": 10
+   },
+   "requires": {}
+  },
+  "ironblood": {
+   "name": "Ironblood",
+   "branch": "Body",
+   "row": 1,
+   "max": 3,
+   "cost": 10,
+   "desc": "+2 armor per rank.",
+   "effects": {
+    "armor": 2
+   },
+   "requires": {
+    "hardy": 2
+   }
+  },
+  "might": {
+   "name": "Brutality",
+   "branch": "Might",
+   "row": 0,
+   "max": 5,
+   "cost": 5,
+   "desc": "+4% damage per rank.",
+   "effects": {
+    "dmg_pct": 0.04
+   },
+   "requires": {}
+  },
+  "rite": {
+   "name": "Executioner's Rite",
+   "branch": "Might",
+   "row": 1,
+   "max": 3,
+   "cost": 10,
+   "desc": "+2% crit chance per rank.",
+   "effects": {
+    "crit": 0.02
+   },
+   "requires": {
+    "might": 2
+   }
+  },
+  "scavenger": {
+   "name": "Scavenger",
+   "branch": "Fortune",
+   "row": 0,
+   "max": 3,
+   "cost": 5,
+   "desc": "+10% gold from fights per rank.",
+   "effects": {
+    "gold_pct": 0.1
+   },
+   "requires": {}
+  },
+  "graveGift": {
+   "name": "Grave Gift",
+   "branch": "Fortune",
+   "row": 1,
+   "max": 1,
+   "cost": 15,
+   "desc": "Start every run wearing a Magic helm.",
+   "effects": {
+    "start_item": 1
+   },
+   "requires": {
+    "scavenger": 1
+   }
+  },
+  "study": {
+   "name": "Quick Study",
+   "branch": "Mind",
+   "row": 0,
+   "max": 4,
+   "cost": 6,
+   "desc": "+8% experience per rank.",
+   "effects": {
+    "xp_pct": 0.08
+   },
+   "requires": {}
+  },
+  "second": {
+   "name": "Second Thoughts",
+   "branch": "Mind",
+   "row": 1,
+   "max": 3,
+   "cost": 12,
+   "desc": "+1 reroll per run for skill and evolution cards, per rank.",
+   "effects": {
+    "rerolls": 1
+   },
+   "requires": {
+    "study": 2
+   }
+  },
+  "gaze": {
+   "name": "Wide Gaze",
+   "branch": "Mind",
+   "row": 2,
+   "max": 1,
+   "cost": 25,
+   "desc": "See 6 cards on every level up instead of 5.",
+   "effects": {
+    "card_bonus": 1
+   },
+   "requires": {
+    "second": 1
+   }
+  }
+ }
+}

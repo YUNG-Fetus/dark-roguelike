@@ -1,0 +1,399 @@
+{
+ "tags": {
+  "fire": "Fire",
+  "frost": "Frost",
+  "blade": "Blade",
+  "volley": "Volley",
+  "blood": "Blood",
+  "ward": "Ward",
+  "swift": "Swift"
+ },
+ "skills": {
+  "edge": {
+   "name": "Keen Edge",
+   "tags": [
+    "blade"
+   ],
+   "max": 4,
+   "desc": "Sharper steel.",
+   "effects": {
+    "dmg_pct": 0.15
+   },
+   "per_tag": {
+    "blade": {
+     "dmg_pct": 0.02
+    }
+   }
+  },
+  "twin": {
+   "name": "Twin Strike",
+   "tags": [
+    "blade",
+    "volley"
+   ],
+   "max": 3,
+   "desc": "Strike one more foe, or fire one more projectile.",
+   "effects": {
+    "targets": 1
+   }
+  },
+  "haste": {
+   "name": "Quick Hands",
+   "tags": [
+    "swift"
+   ],
+   "max": 4,
+   "desc": "Attack faster.",
+   "effects": {
+    "attack_speed": 0.15
+   },
+   "per_tag": {
+    "swift": {
+     "attack_speed": 0.015
+    }
+   }
+  },
+  "boots": {
+   "name": "Swiftfoot",
+   "tags": [
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Move faster.",
+   "effects": {
+    "move": 0.15
+   }
+  },
+  "wind": {
+   "name": "Wind Step",
+   "tags": [
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Slip past blows.",
+   "effects": {
+    "dodge": 0.06
+   }
+  },
+  "eye": {
+   "name": "Killer's Eye",
+   "tags": [
+    "volley",
+    "blade"
+   ],
+   "max": 4,
+   "desc": "Find the weak spot.",
+   "effects": {
+    "crit": 0.05,
+    "crit_dmg": 0.1
+   },
+   "per_tag": {
+    "volley": {
+     "crit": 0.01
+    }
+   }
+  },
+  "ember": {
+   "name": "Ember Oil",
+   "tags": [
+    "fire"
+   ],
+   "max": 4,
+   "desc": "Your hits set foes ablaze. More levels burn hotter.",
+   "effects": {
+    "burn": 1
+   },
+   "per_tag": {
+    "fire": {
+     "dmg_pct": 0.02
+    }
+   }
+  },
+  "cinder": {
+   "name": "Cinder Heart",
+   "tags": [
+    "fire"
+   ],
+   "max": 3,
+   "desc": "Hits erupt in small explosions.",
+   "effects": {
+    "hit_burst": 0.12
+   },
+   "per_tag": {
+    "fire": {
+     "hit_burst": 0.02
+    }
+   }
+  },
+  "wildfire": {
+   "name": "Wildfire",
+   "tags": [
+    "fire"
+   ],
+   "max": 3,
+   "desc": "Burning foes explode when they die.",
+   "effects": {
+    "spread": 0.35
+   }
+  },
+  "frost": {
+   "name": "Frost Rune",
+   "tags": [
+    "frost"
+   ],
+   "max": 4,
+   "desc": "Your hits chill and slow foes.",
+   "effects": {
+    "chill": 1
+   },
+   "per_tag": {
+    "frost": {
+     "dmg_pct": 0.015
+    }
+   }
+  },
+  "rime": {
+   "name": "Rimebite",
+   "tags": [
+    "frost"
+   ],
+   "max": 3,
+   "desc": "Chilled foes take extra damage.",
+   "effects": {
+    "shatter": 0.15
+   }
+  },
+  "hide": {
+   "name": "Iron Hide",
+   "tags": [
+    "ward"
+   ],
+   "max": 4,
+   "desc": "Tougher body.",
+   "effects": {
+    "max_hp": 25
+   },
+   "per_tag": {
+    "ward": {
+     "armor": 0.5
+    }
+   }
+  },
+  "bulwark": {
+   "name": "Bulwark",
+   "tags": [
+    "ward"
+   ],
+   "max": 4,
+   "desc": "Thicker armor.",
+   "effects": {
+    "armor": 3
+   }
+  },
+  "thorn": {
+   "name": "Thornmail",
+   "tags": [
+    "ward",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Attackers bleed when they hit you.",
+   "effects": {
+    "thorns": 1
+   }
+  },
+  "regen": {
+   "name": "Grave Vigor",
+   "tags": [
+    "ward",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Slowly knit your wounds.",
+   "effects": {
+    "regen": 1.2
+   }
+  },
+  "leech": {
+   "name": "Blood Pact",
+   "tags": [
+    "blood"
+   ],
+   "max": 4,
+   "desc": "Chance to heal on kill.",
+   "effects": {
+    "kill_heal_chance": 0.1
+   },
+   "per_tag": {
+    "blood": {
+     "lifesteal": 0.005
+    }
+   }
+  },
+  "tide": {
+   "name": "Crimson Tide",
+   "tags": [
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Heal from the damage you deal.",
+   "effects": {
+    "lifesteal": 0.03
+   }
+  },
+  "head": {
+   "name": "Headsman",
+   "tags": [
+    "blade",
+    "blood"
+   ],
+   "max": 3,
+   "desc": "Deal extra damage to wounded foes (below 30% HP).",
+   "effects": {
+    "execute": 0.3
+   }
+  },
+  "orbit": {
+   "name": "Warding Blades",
+   "tags": [
+    "blade",
+    "ward"
+   ],
+   "max": 3,
+   "desc": "A blade circles you and cuts what it touches.",
+   "effects": {
+    "orbit_blades": 1
+   }
+  },
+  "pillar": {
+   "name": "Pillar of Flame",
+   "tags": [
+    "fire"
+   ],
+   "max": 2,
+   "desc": "Fire licks every strike.",
+   "effects": {
+    "hit_burst": 0.1,
+    "burn": 1
+   },
+   "requires_evolution": [
+    "pyromancer"
+   ]
+  },
+  "nova": {
+   "name": "Glacial Nova",
+   "tags": [
+    "frost"
+   ],
+   "max": 3,
+   "desc": "A frost nova pulses every 4 seconds.",
+   "effects": {
+    "nova": 1
+   },
+   "requires_evolution": [
+    "frostwarden",
+    "emberfrost"
+   ]
+  },
+  "whirl": {
+   "name": "Whirling Steel",
+   "tags": [
+    "blade"
+   ],
+   "max": 2,
+   "desc": "Another circling blade and faster swings.",
+   "effects": {
+    "orbit_blades": 1,
+    "attack_speed": 0.05
+   },
+   "requires_evolution": [
+    "duelist"
+   ]
+  },
+  "pierceshot": {
+   "name": "Piercing Shots",
+   "tags": [
+    "volley"
+   ],
+   "max": 1,
+   "desc": "Projectiles pierce through every foe.",
+   "effects": {
+    "pierce": 1
+   },
+   "requires_evolution": [
+    "marksman"
+   ],
+   "weapons": [
+    "bow",
+    "staff"
+   ]
+  },
+  "storm": {
+   "name": "Chain Lightning",
+   "tags": [
+    "volley",
+    "frost"
+   ],
+   "max": 1,
+   "desc": "Projectile hits arc lightning to 2 nearby foes.",
+   "effects": {
+    "chain": 1
+   },
+   "requires_evolution": [
+    "marksman",
+    "emberfrost"
+   ],
+   "weapons": [
+    "bow",
+    "staff"
+   ]
+  },
+  "frenzy": {
+   "name": "Blood Frenzy",
+   "tags": [
+    "blood",
+    "swift"
+   ],
+   "max": 3,
+   "desc": "Fight faster and drink deeper.",
+   "effects": {
+    "attack_speed": 0.1,
+    "lifesteal": 0.015
+   },
+   "requires_evolution": [
+    "bloodletter"
+   ]
+  },
+  "aegis": {
+   "name": "Aegis of Thorns",
+   "tags": [
+    "ward"
+   ],
+   "max": 3,
+   "desc": "Spikes and plate.",
+   "effects": {
+    "thorns": 1,
+    "armor": 2
+   },
+   "requires_evolution": [
+    "warden"
+   ]
+  },
+  "shadow": {
+   "name": "Shadowstep",
+   "tags": [
+    "swift",
+    "blade"
+   ],
+   "max": 3,
+   "desc": "Vanish from harm, strike from the gap.",
+   "effects": {
+    "dodge": 0.08,
+    "crit": 0.04
+   },
+   "requires_evolution": [
+    "nightstalker"
+   ]
+  }
+ }
+}

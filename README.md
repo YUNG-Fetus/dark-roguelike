@@ -23,7 +23,9 @@ No downloading or importing needed. (To change the game itself you still use God
 * Pick a starting weapon, then pick a path on the map each stage.
 * Fights are automatic. Watch, and press **1 / 2 / 3** (or click) to change the battle speed.
 * After fights: equip or scrap loot, and pick a skill on each level-up (keys 1, 2, 3 work too).
-* Raise two matching skills to level 2 to unlock an **evolution**.
+* Every level-up offers **5 skill cards**. Skills carry **tags** (Fire, Frost, Blade, Volley, Blood, Ward, Swift); matching tags boost each other and make you more likely to be offered that tag again.
+* At levels **5, 10 and 15** you **evolve**: pick 1 of 3 evolution cards (tiers 1 to 3). What you can pick depends on your skills, and your pick reshapes which skills you are offered afterwards.
+* After every run you earn **Ember Shards**, spent in the **Meta Tree** on the main menu. Progress is saved automatically.
 * Event choices push you toward a light or dark oath, which changes your cape and bonuses.
 * The top right of a battle shows how you compare to the fight. When you are **Overpowered** you behead enemies in slow motion; when **Outmatched**, heavy hits stagger you and you can be overrun.
 
@@ -39,6 +41,8 @@ No downloading or importing needed. (To change the game itself you still use God
 | `scripts/systems/game_data.gd` | **All content and numbers**: weapons, affixes, skills, events. Start tweaking here. |
 | `scripts/systems/item_factory.gd` | Random loot generation. |
 | `scripts/systems/pixel_art.gd` | Placeholder pixel art drawn from text, with layered hero gear. |
+| `data/skills.json`, `data/evolutions.json`, `data/meta.json` | **Skills, evolutions and the meta tree.** Add or tweak entries here, no code needed. |
+| `scripts/autoload/meta.gd` | Saving and the meta tree logic. |
 | `ART_WISHLIST.md` | The art we would need to replace the placeholders. |
 
 ## Notes

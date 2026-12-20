@@ -5,20 +5,25 @@ extends Node
 ## which means Godot creates it once at startup and every other script can
 ## reach it by name, e.g. `Run.gold += 10`.
 
+## Experience from enemies is multiplied by this. GUESS: tuned so a full run is about 20 level-ups.
+const XP_SCALE := 2.1
+
 var stage := 0              # 0-based, so stage 0 is "Stage 1" on screen
 var hp := 100.0
 var gold := 0
 var xp := 0
 var level := 1
-var xp_to_next := 8
+var xp_to_next := 6
 var pending_level_ups := 0  # level-ups waiting to be picked after a fight
+var pending_evolutions: Array = []  # evolution tiers (1, 2, 3) waiting to be picked
+var rerolls := 0            # card rerolls left this run
 var kills := 0
 
 var gear := {}              # slot name -> item Dictionary
 var backpack: Array = []    # items you own but have not equipped
 var new_loot: Array = []    # items found in the last fight, not yet sorted
 var skills := {}            # skill id -> level, e.g. {"edge": 2}
-var evolutions := {}        # evolution id -> true
+var evolutions := {}        # evolution id -> true (the ones you picked)
 var darkness := 0           # oath: >= 2 Shadowbound, <= -2 Lightbearer
 var sharpen := 0            # permanent damage steps from camps and altars
 var curse := 0              # permanent max HP lost to dark bargains
@@ -32,8 +37,10 @@ func new_run(weapon_type: String) -> void:
 	gold = 0
 	xp = 0
 	level = 1
-	xp_to_next = 8
+	xp_to_next = 6
 	pending_level_ups = 0
+	pending_evolutions = []
+	rerolls = int(Meta.bonus("rerolls"))
 	kills = 0
 	gear = {}
 	backpack = []
@@ -46,6 +53,8 @@ func new_run(weapon_type: String) -> void:
 	var starter := ItemFactory.make_item("weapon", 0, 0, weapon_type)
 	starter.attack = 4
 	gear["weapon"] = starter
+	if Meta.bonus("start_item") > 0.0:   # meta perk: begin with a Magic helm
+		gear["helm"] = ItemFactory.make_item("helm", 1, 0)
 	refresh()
 	hp = stats.max_hp
 
@@ -56,44 +65,90 @@ func refresh() -> void:
 	hp = min(hp, stats.max_hp)
 
 
-## Work out every number the battle needs from gear + skills + level.
+## Work out every number the battle needs from gear + skills + evolutions + level.
 ## We pass the gear in so the loot screen can ask "what if I equipped this?".
+##
+## How bonuses combine: every skill and evolution has an "effects" dictionary
+## (see data/skills.json). We add them all up into "fx", multiplying skill
+## effects by the skill's level. Skills can also have "per_tag" effects: a bonus
+## for every point you own in a TAG. That is where synergies come from.
 func calc_stats(with_gear: Dictionary) -> Dictionary:
-	var s := {
-		"max_hp": 100.0, "attack": 5.0, "attack_speed": 0.0, "crit": 0.05, "crit_dmg": 0.5,
-		"armor": 0.0, "move": 0.0, "lifesteal": 0.0, "dmg_pct": 0.0, "powers": {},
-	}
+	var fx := {}                      # effect key -> total
+	var gear_attack := 0.0
+	var gear_armor := 0.0
+	var gear_hp := 0.0
+	var burn_floor := 0.0
 	for slot in with_gear:
 		var item: Dictionary = with_gear[slot]
-		s.attack += item.attack
-		s.armor += item.armor
-		s.max_hp += item.hp
-		if item.power != "":
-			s.powers[item.power] = true
+		gear_attack += item.attack
+		gear_armor += item.armor
+		gear_hp += item.hp
 		for a in item.affixes:
 			var v: float = a.value
 			match a.key:
-				"dmg_pct": s.dmg_pct += v / 100.0
-				"speed_pct": s.attack_speed += v / 100.0
-				"hp": s.max_hp += v
-				"armor": s.armor += v
-				"crit": s.crit += v / 100.0
-				"crit_dmg": s.crit_dmg += v / 100.0
-				"lifesteal": s.lifesteal += v / 100.0
-				"move_pct": s.move += v / 100.0
+				"dmg_pct": _add(fx, "dmg_pct", v / 100.0)
+				"speed_pct": _add(fx, "attack_speed", v / 100.0)
+				"hp": gear_hp += v
+				"armor": gear_armor += v
+				"crit": _add(fx, "crit", v / 100.0)
+				"crit_dmg": _add(fx, "crit_dmg", v / 100.0)
+				"lifesteal": _add(fx, "lifesteal", v / 100.0)
+				"move_pct": _add(fx, "move", v / 100.0)
+		# Legendary powers are the same kind of effects.
+		match item.power:
+			"burn": burn_floor = 2.0
+			"pierce", "chain", "crit_burst": _add(fx, item.power, 1.0)
+			"thorns": _add(fx, "thorns", 1.0)
+			"kill_heal": _add(fx, "kill_heal", 3.0)
 
-	# Skills, level and oath bonuses.
-	s.dmg_pct += 0.07 * (level - 1) + 0.25 * skill("edge") + 0.08 * sharpen + 0.06 * max(0, darkness)
-	s.attack_speed += 0.2 * skill("haste")
-	s.targets = 1 + skill("twin")
-	s.burn = max(skill("ember"), 2 if s.powers.has("burn") else 0)
-	s.chill = skill("frost")
-	s.max_hp += 8 * (level - 1) + 25 * skill("hide") + 10 * max(0, -darkness) - curse
-	s.armor += max(0, -darkness)
-	s.move += 0.15 * skill("boots")
-	s.orbit_blades = skill("orbit")
-	s.kill_heal_chance = 0.12 * skill("leech")
-	s.crit = min(0.8, s.crit)
+	# Skills: base effects x level, plus synergy bonuses per tag point.
+	var skill_defs := GameData.skills()
+	for id in skills:
+		var def: Dictionary = skill_defs[id]
+		var lvl: int = skills[id]
+		for key in def.effects:
+			_add(fx, key, def.effects[key] * lvl)
+		for tag in def.get("per_tag", {}):
+			var points := tag_points(tag, id)   # points from OTHER skills and evolutions
+			for key in def.per_tag[tag]:
+				_add(fx, key, def.per_tag[tag][key] * lvl * points)
+	# Evolutions: one-time effects.
+	var evo_defs := GameData.evolutions()
+	for id in evolutions:
+		for key in evo_defs[id].effects:
+			_add(fx, key, evo_defs[id].effects[key])
+	# Permanent meta-tree bonuses.
+	for key in ["dmg_pct", "max_hp", "armor", "crit"]:
+		_add(fx, key, Meta.bonus(key))
+
+	var s := {"powers": {}}
+	s.attack = 5.0 + gear_attack
+	s.dmg_pct = fx.get("dmg_pct", 0.0) + 0.04 * (level - 1) + 0.08 * sharpen + 0.06 * max(0, darkness)
+	s.attack_speed = fx.get("attack_speed", 0.0)
+	s.crit = min(0.8, 0.05 + fx.get("crit", 0.0))
+	s.crit_dmg = 0.5 + fx.get("crit_dmg", 0.0)
+	s.armor = gear_armor + fx.get("armor", 0.0) + max(0, -darkness)
+	s.max_hp = 100.0 + gear_hp + fx.get("max_hp", 0.0) + 6.0 * (level - 1) + 10.0 * max(0, -darkness) - curse
+	s.move = fx.get("move", 0.0)
+	s.lifesteal = fx.get("lifesteal", 0.0)
+	s.targets = 1 + int(fx.get("targets", 0.0))
+	s.burn = int(max(fx.get("burn", 0.0), burn_floor))
+	s.chill = int(fx.get("chill", 0.0))
+	s.orbit_blades = int(fx.get("orbit_blades", 0.0))
+	s.orbit_heal = fx.get("orbit_heal", 0.0)
+	s.kill_heal_chance = fx.get("kill_heal_chance", 0.0)
+	s.kill_heal = fx.get("kill_heal", 0.0)
+	s.hit_burst = fx.get("hit_burst", 0.0)
+	s.spread = fx.get("spread", 0.0)
+	s.nova = fx.get("nova", 0.0)
+	s.shatter = fx.get("shatter", 0.0)
+	s.execute = fx.get("execute", 0.0)
+	s.thorns = fx.get("thorns", 0.0)
+	s.regen = fx.get("regen", 0.0)
+	s.dodge = min(0.5, fx.get("dodge", 0.0))
+	for key in ["pierce", "chain", "crit_burst"]:
+		if fx.get(key, 0.0) > 0.0:
+			s.powers[key] = true
 
 	# Weapon handling. Arena units are pixels in the 320x180 battle arena.
 	var weapon_type: String = with_gear["weapon"].type if with_gear.has("weapon") else "sword"
@@ -110,8 +165,38 @@ func calc_stats(with_gear: Dictionary) -> Dictionary:
 	return s
 
 
+static func _add(fx: Dictionary, key: String, value: float) -> void:
+	fx[key] = fx.get(key, 0.0) + value
+
+
 func skill(id: String) -> int:
 	return skills.get(id, 0)
+
+
+## How many points you have in a tag: every level of every skill that has it,
+## plus what your evolutions give. "skip_skill" leaves one skill out so a skill's
+## own levels do not count towards its own synergy bonus.
+func tag_points(tag: String, skip_skill := "") -> int:
+	var total := 0
+	var skill_defs := GameData.skills()
+	for id in skills:
+		if id != skip_skill and tag in skill_defs[id].tags:
+			total += skills[id]
+	var evo_defs := GameData.evolutions()
+	for id in evolutions:
+		total += int(evo_defs[id].get("tags", {}).get(tag, 0))
+	return total
+
+
+## All tags you have points in, best first: [["fire", 5], ["blade", 2]]
+func tag_summary() -> Array:
+	var list := []
+	for tag in GameData.tags():
+		var p := tag_points(tag)
+		if p > 0:
+			list.append([tag, p])
+	list.sort_custom(func(a, b): return a[1] > b[1])
+	return list
 
 
 func oath_name() -> String:
@@ -128,13 +213,17 @@ func gear_tier(slot: String) -> int:
 
 
 func add_xp(amount: int) -> bool:
-	xp += amount
+	xp += roundi(amount * XP_SCALE * (1.0 + Meta.bonus("xp_pct")))
 	var leveled := false
 	while xp >= xp_to_next:
 		xp -= xp_to_next
 		level += 1
-		xp_to_next = roundi(xp_to_next * 1.3 + 3)
+		xp_to_next = 6 + 2 * (level - 1)
 		pending_level_ups += 1
+		# Evolutions are offered at set levels (see "milestones" in data/evolutions.json).
+		for m in GameData.milestones():
+			if m.level == level:
+				pending_evolutions.append(int(m.tier))
 		leveled = true
 	return leveled
 
@@ -166,32 +255,145 @@ func compare(item: Dictionary) -> Vector2i:
 		roundi((after.toughness / stats.toughness - 1.0) * 100.0))
 
 
-## Choose a skill or evolution from the level-up screen.
-func learn(choice: Dictionary) -> void:
-	if choice.evolution:
-		evolutions[choice.id] = true
-	else:
-		skills[choice.id] = skill(choice.id) + 1
-		if choice.id == "hide":
-			hp += 25
+## Take a skill from the level-up screen.
+func learn_skill(id: String) -> void:
+	_grow(func(): skills[id] = skill(id) + 1)
+
+
+## Take an evolution.
+func learn_evolution(id: String) -> void:
+	_grow(func(): evolutions[id] = true)
+
+
+## Change something that can raise max HP, and give the new HP for free.
+func _grow(change: Callable) -> void:
+	var old_max: float = stats.max_hp
+	change.call()
 	refresh()
+	hp = min(stats.max_hp, hp + max(0.0, stats.max_hp - old_max))
 
 
-## Up to 3 random choices for a level-up. An unlocked evolution is always shown.
+## Spend a reroll. Returns false if none are left.
+func use_reroll() -> bool:
+	if rerolls <= 0:
+		return false
+	rerolls -= 1
+	return true
+
+
+## The skill cards offered on a level-up (5, or 6 with the Wide Gaze perk).
+##
+## Each skill gets a WEIGHT, and cards are drawn without repeats:
+##   * +50% for every point you already have in each of its tags (synergy snowball)
+##   * x boost / x suppress from your evolutions (they reshape what you are offered)
+##   * skills unlocked by an evolution only appear once you own that evolution
+## The last card is always a uniform "wildcard" so you can still change direction.
 func level_up_choices() -> Array:
-	var choices := []
-	for id in GameData.EVOLUTIONS:
-		var evo: Dictionary = GameData.EVOLUTIONS[id]
-		if not evolutions.has(id) and evo.needs.all(func(n): return skill(n) >= 2):
-			choices.append({"id": id, "evolution": true})
+	var skill_defs := GameData.skills()
+	var ids: Array = []
+	var weights: Array = []
+	for id in skill_defs:
+		var def: Dictionary = skill_defs[id]
+		if skill(id) >= int(def.max):
+			continue
+		if def.has("requires_evolution") and not def.requires_evolution.any(func(e): return evolutions.has(e)):
+			continue
+		if def.has("weapons") and not def.weapons.has(gear["weapon"].type):
+			continue
+		ids.append(id)
+		weights.append(_skill_weight(def))
+	var count := 5 + int(Meta.bonus("card_bonus"))
+	var picked: Array = []
+	while picked.size() < count - 1 and not ids.is_empty():
+		var i := _weighted_index(weights)
+		picked.append(ids[i])
+		ids.remove_at(i)
+		weights.remove_at(i)
+	if not ids.is_empty():           # the wildcard
+		picked.append(ids.pick_random())
+	return picked.map(func(id): return {"id": id, "evolution": false})
+
+
+func _skill_weight(def: Dictionary) -> float:
+	var overlap := 0
+	for tag in def.tags:
+		overlap += tag_points(tag)
+	var w := 1.0 + 0.5 * overlap
+	var evo_defs := GameData.evolutions()
+	for id in evolutions:
+		for tag in def.tags:
+			w *= evo_defs[id].get("boost_tags", {}).get(tag, 1.0)
+			w *= evo_defs[id].get("suppress_tags", {}).get(tag, 1.0)
+	return w
+
+
+func _weighted_index(weights: Array) -> int:
+	var total := 0.0
+	for w in weights:
+		total += w
+	var roll := randf() * total
+	for i in weights.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return i
+	return weights.size() - 1
+
+
+## Can this evolution be offered right now? (tier, not owned, requirements met)
+func evolution_available(id: String, tier: int) -> bool:
+	var def: Dictionary = GameData.evolutions()[id]
+	if int(def.tier) != tier or evolutions.has(id):
+		return false
+	return true
+
+
+func evolution_requirements_met(id: String) -> bool:
+	var req: Dictionary = GameData.evolutions()[id].requires
+	for tag in req.tags:
+		if tag_points(tag) < int(req.tags[tag]):
+			return false
+	var any_of: Array = req.any_evolution
+	if not any_of.is_empty() and not any_of.any(func(e): return evolutions.has(e)):
+		return false
+	return true
+
+
+## 3 evolution cards for a tier. They depend on the skills (tags) and earlier
+## evolutions you have: first the ones whose requirements you meet (weighted
+## by how many points you have in their tags), then a generic fallback, then,
+## if still short, anything left in that tier.
+func evolution_choices(tier: int) -> Array:
+	var evo_defs := GameData.evolutions()
+	var eligible: Array = []
+	var weights: Array = []
+	var fallbacks: Array = []
+	var others: Array = []
+	for id in evo_defs:
+		if not evolution_available(id, tier):
+			continue
+		if evo_defs[id].get("fallback", false):
+			fallbacks.append(id)
+		elif evolution_requirements_met(id):
+			var w := 1.0
+			for tag in evo_defs[id].tags:
+				w += 0.4 * tag_points(tag)
+			eligible.append(id)
+			weights.append(w)
+		else:
+			others.append(id)
+	var picked: Array = []
+	while picked.size() < 3 and not eligible.is_empty():
+		var i := _weighted_index(weights)
+		picked.append(eligible[i])
+		eligible.remove_at(i)
+		weights.remove_at(i)
+	fallbacks.shuffle()
+	others.shuffle()
+	for id in fallbacks + others:
+		if picked.size() >= 3:
 			break
-	var pool := []
-	for id in GameData.SKILLS:
-		if skill(id) < GameData.SKILLS[id].max:
-			pool.append({"id": id, "evolution": false})
-	pool.shuffle()
-	choices.append_array(pool)
-	return choices.slice(0, 3)
+		picked.append(id)
+	return picked.map(func(id): return {"id": id, "evolution": true})
 
 
 ## Apply an event option's effect (see GameData.EVENTS for the keys).
