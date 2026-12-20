@@ -24,6 +24,8 @@ var map_choices: Array = []     # node kinds offered this stage
 var shop_items: Array = []
 var level_choices: Array = []   # so keys 1/2/3 can pick a skill
 var level_callback: Callable
+var evo_choices: Array = []     # evolution cards currently on screen
+var evo_tier := 1
 
 
 func _ready() -> void:
@@ -83,6 +85,9 @@ func show_start() -> void:
 	for type in GameData.WEAPONS:
 		var w: Dictionary = GameData.WEAPONS[type]
 		_card(row, w.name, w.desc, TEXT, start_run.bind(type))
+	_heading("Between runs")
+	var meta_row := _row()
+	_card(meta_row, "Meta Tree", "Spend Ember Shards on permanent upgrades.\nShards: %d    Best stage: %d" % [Meta.shards, Meta.best_stage], GOLD, show_meta)
 
 
 func start_run(weapon_type: String) -> void:
@@ -163,7 +168,7 @@ func _on_battle_finished(won: bool, kind: String) -> void:
 	if not won:
 		show_end(false)
 		return
-	var reward := roundi((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0))) + gold_found
+	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct")))
 	Run.gold += reward
 	Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.35)
 	var msg := "Victory. +%d gold, %d item%s dropped. You recover some HP." % [reward, dropped, "" if dropped == 1 else "s"]
@@ -176,11 +181,15 @@ func _on_battle_finished(won: bool, kind: String) -> void:
 
 # --- level ups -------------------------------------------------------------
 
-## Show one level-up screen per pending level, then call "next".
+## Show one level-up screen per pending level, then any evolution waiting
+## (evolutions come last so they can see the skill you just picked), then "next".
 func after_level_ups(next: Callable) -> void:
 	if Run.pending_level_ups > 0:
 		Run.pending_level_ups -= 1
 		show_level_up(after_level_ups.bind(next))
+	elif not Run.pending_evolutions.is_empty():
+		var tier: int = Run.pending_evolutions.pop_front()
+		show_evolution(tier, after_level_ups.bind(next))
 	else:
 		next.call()
 
@@ -189,35 +198,135 @@ func show_level_up(next: Callable) -> void:
 	_clear()
 	level_callback = next
 	level_choices = Run.level_up_choices()
-	_title("Level up: choose a skill")
-	_text("Raise the right pair of skills to level 2 and an evolution appears. Keys 1, 2, 3 also pick.", DIM)
+	_title("Level up %d: choose a skill" % Run.level)
+	_text("Skills that share a tag make each other stronger, and you are offered more of the tags you already have. Keys 1 to %d also pick." % level_choices.size(), DIM)
+	_build_summary()
 	var row := _row()
 	for i in level_choices.size():
-		var c: Dictionary = level_choices[i]
-		if c.evolution:
-			var evo: Dictionary = GameData.EVOLUTIONS[c.id]
-			var needs: Array = evo.needs.map(func(n): return GameData.SKILLS[n].name)
-			_card(row, "%d. %s" % [i + 1, evo.name], "%s\n\nEVOLUTION: %s" % [evo.desc, " + ".join(needs)], Color("ff9a30"), pick_level.bind(i))
-		else:
-			var sk: Dictionary = GameData.SKILLS[c.id]
-			_card(row, "%d. %s" % [i + 1, sk.name], "%s\n\nLevel %d of %d" % [sk.desc, Run.skill(c.id) + 1, sk.max], Color("6fe07f"), pick_level.bind(i))
+		var id: String = level_choices[i].id
+		var sk: Dictionary = GameData.skills()[id]
+		var body: String = sk.desc + "\n" + "\n".join(GameData.describe_effects(sk.effects))
+		for tag in sk.get("per_tag", {}):
+			var pts := Run.tag_points(tag, id)
+			for line in GameData.describe_effects(sk.per_tag[tag]):
+				body += "\nSYNERGY: %s per %s point (you have %d)" % [line, GameData.tags()[tag], pts]
+		body += "\n\n" + _tag_names(sk.tags) + "\nLevel %d of %d" % [Run.skill(id) + 1, int(sk.max)]
+		var accent: Color = GameData.tag_color(sk.tags[0])
+		if sk.has("requires_evolution"):
+			accent = Color("ff9a30")    # evolution-unlocked skills get a gold border
+			body += "\n(Unlocked by your evolution)"
+		var card := _card(row, "%d. %s" % [i + 1, sk.name], body, accent, pick_level.bind(i))
+		card.custom_minimum_size = Vector2(195, 200)
+	var reroll := _button(content, "Reroll cards (%d left)" % Run.rerolls, func():
+		Run.use_reroll()
+		show_level_up(level_callback))
+	reroll.disabled = Run.rerolls <= 0
 
 
 func pick_level(index: int) -> void:
 	if index >= level_choices.size():
 		return
-	Run.learn(level_choices[index])
+	Run.learn_skill(level_choices[index].id)
 	level_choices = []
 	level_callback.call()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if level_choices.is_empty() or not (event is InputEventKey and event.pressed):
+## The evolution screen: 3 big cards. What you pick changes your later skill offers.
+func show_evolution(tier: int, next: Callable) -> void:
+	_clear()
+	level_callback = next
+	evo_tier = tier
+	evo_choices = Run.evolution_choices(tier)
+	_title("EVOLUTION  (tier %d)" % tier)
+	_text("Your path is forking. What you choose now changes which skills you are offered from here on. Keys 1 to 3 also pick.", DIM)
+	_build_summary()
+	var row := _row()
+	var defs := GameData.evolutions()
+	for i in evo_choices.size():
+		var id: String = evo_choices[i].id
+		var d: Dictionary = defs[id]
+		var body: String = d.desc + "\n\n" + "\n".join(GameData.describe_effects(d.effects))
+		var shift := _offer_shift_text(d)
+		if shift != "":
+			body += "\n\nSKILL OFFERS: " + shift
+		var unlocks := _unlock_text(id)
+		if unlocks != "":
+			body += "\nUNLOCKS: " + unlocks
+		if not d.requires.tags.is_empty() or not d.requires.any_evolution.is_empty():
+			body += "\n\nBecause you have: " + _requirement_text(d.requires)
+		var card := _card(row, "%d. %s" % [i + 1, d.name], body, Color("ff9a30"), pick_evolution.bind(i))
+		card.custom_minimum_size = Vector2(200, 300)
+	var reroll := _button(content, "Reroll evolutions (%d left)" % Run.rerolls, func():
+		Run.use_reroll()
+		show_evolution(evo_tier, level_callback))
+	reroll.disabled = Run.rerolls <= 0
+
+
+func pick_evolution(index: int) -> void:
+	if index >= evo_choices.size():
 		return
+	Run.learn_evolution(evo_choices[index].id)
+	evo_choices = []
+	level_callback.call()
+
+
+func _offer_shift_text(d: Dictionary) -> String:
+	var parts := []
+	for tag in d.get("boost_tags", {}):
+		parts.append("more %s" % GameData.tags()[tag])
+	for tag in d.get("suppress_tags", {}):
+		parts.append("fewer %s" % GameData.tags()[tag])
+	return ", ".join(parts)
+
+
+func _unlock_text(evo_id: String) -> String:
+	var names := []
+	for id in GameData.skills():
+		var def: Dictionary = GameData.skills()[id]
+		if def.has("requires_evolution") and def.requires_evolution.has(evo_id):
+			names.append(def.name)
+	return ", ".join(names)
+
+
+func _requirement_text(req: Dictionary) -> String:
+	var parts := []
+	for tag in req.tags:
+		parts.append("%d %s points" % [int(req.tags[tag]), GameData.tags()[tag]])
+	if not req.any_evolution.is_empty():
+		var defs := GameData.evolutions()
+		parts.append("evolved as " + " or ".join(req.any_evolution.map(func(e): return defs[e].name)))
+	return ", ".join(parts)
+
+
+func _tag_names(tags: Array) -> String:
+	return "Tags: " + ", ".join(tags.map(func(t): return GameData.tags()[t]))
+
+
+## One line showing your tag points, e.g. "Your build: Fire 5, Blade 2".
+func _build_summary() -> void:
+	var bits := []
+	for entry in Run.tag_summary():
+		bits.append("%s %d" % [GameData.tags()[entry[0]], entry[1]])
+	_text("Your build: " + (", ".join(bits) if not bits.is_empty() else "no tags yet"), GOLD)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed):
+		return
+	var index := -1
 	match event.keycode:
-		KEY_1: pick_level(0)
-		KEY_2: pick_level(1)
-		KEY_3: pick_level(2)
+		KEY_1: index = 0
+		KEY_2: index = 1
+		KEY_3: index = 2
+		KEY_4: index = 3
+		KEY_5: index = 4
+		KEY_6: index = 5
+	if index < 0:
+		return
+	if not level_choices.is_empty():
+		pick_level(index)
+	elif not evo_choices.is_empty():
+		pick_evolution(index)
 
 
 # --- loot ------------------------------------------------------------------
@@ -321,7 +430,62 @@ func show_end(won: bool) -> void:
 	for slot in GameData.SLOTS:
 		names.append(Run.gear[slot].name if Run.gear.has(slot) else "none")
 	_text("Build: " + " / ".join(names), DIM)
+	var earned := Meta.award_run(won)
+	_text("+%d Ember Shards (you now have %d). Spend them in the Meta Tree." % [earned, Meta.shards], GOLD)
 	_button(content, "New run", show_start)
+
+
+# --- meta tree ---------------------------------------------------------------
+
+## The permanent upgrade tree, shown as columns (branches) of cards.
+func show_meta() -> void:
+	_clear()
+	_title("Meta Tree")
+	_text("Ember Shards: %d    (earned at the end of every run)" % Meta.shards, GOLD)
+	var nodes := GameData.meta_nodes()
+	var branches := {}
+	for id in nodes:
+		var branch: String = nodes[id].branch
+		if not branches.has(branch):
+			branches[branch] = []
+		branches[branch].append(id)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 8)
+	content.add_child(columns)
+	for branch in branches:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 8)
+		columns.add_child(col)
+		_add_label(col, branch, 18, TEXT)
+		var ids: Array = branches[branch]
+		ids.sort_custom(func(a, b): return nodes[a].row < nodes[b].row)
+		for id in ids:
+			var node: Dictionary = nodes[id]
+			var r := Meta.rank(id)
+			var panel := PanelContainer.new()
+			panel.custom_minimum_size = Vector2(150, 0)
+			panel.add_theme_stylebox_override("panel", _panel_style(Color("1a1422"), GOLD if r > 0 else Color("3a3040")))
+			col.add_child(panel)
+			var box := VBoxContainer.new()
+			panel.add_child(box)
+			_add_label(box, "%s  (%d/%d)" % [node.name, r, int(node.max)], 15, GOLD if r > 0 else TEXT)
+			_add_label(box, node.desc, 12, DIM)
+			var missing := Meta.missing_requirement(id)
+			if r >= int(node.max):
+				_add_label(box, "Maxed", 12, Color("6fe07f"))
+			elif missing != "":
+				_add_label(box, missing, 12, Color("ff6a5a"))
+			else:
+				var buy := _button(box, "Buy for %d shards" % Meta.cost(id), func():
+					Meta.buy(id)
+					show_meta())
+				buy.disabled = not Meta.can_buy(id)
+	var bottom := HBoxContainer.new()
+	content.add_child(bottom)
+	_button(bottom, "Back", show_start)
+	_button(bottom, "Reset all progress", func():
+		Meta.reset()
+		show_meta())
 
 
 # ===========================================================================
@@ -356,11 +520,15 @@ func _refresh_side() -> void:
 		else:
 			t += "[color=#555]Empty %s[/color]\n" % slot
 	var skill_names := []
-	for id in Run.skills:
-		skill_names.append("%s %d" % [GameData.SKILLS[id].name, Run.skills[id]])
 	for id in Run.evolutions:
-		skill_names.append("[color=#ff9a30]%s[/color]" % GameData.EVOLUTIONS[id].name)
+		skill_names.append("[color=#ff9a30]%s[/color]" % GameData.evolutions()[id].name)
+	for id in Run.skills:
+		skill_names.append("%s %d" % [GameData.skills()[id].name, Run.skills[id]])
 	t += "\nSkills: " + (", ".join(skill_names) if skill_names.size() > 0 else "none yet")
+	var tag_bits := []
+	for entry in Run.tag_summary():
+		tag_bits.append("[color=#%s]%s %d[/color]" % [GameData.tag_color(entry[0]).to_html(false), GameData.tags()[entry[0]], entry[1]])
+	t += "\nTags: " + (", ".join(tag_bits) if not tag_bits.is_empty() else "none")
 	t += "\nBackpack: %d" % Run.backpack.size()
 	info.text = t
 	side_panel.add_child(info)
@@ -372,6 +540,7 @@ func _refresh_side() -> void:
 
 func _clear() -> void:
 	level_choices = []
+	evo_choices = []
 	for child in content.get_children():
 		child.queue_free()
 	_refresh_side()

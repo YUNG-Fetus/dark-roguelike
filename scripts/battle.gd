@@ -234,6 +234,8 @@ func _spawn_enemy() -> void:
 
 func _hero_step(dt: float) -> void:
 	var h := hero
+	if stats.regen > 0.0:
+		_heal(stats.regen * dt)
 	h.invuln -= dt
 	h.swing = lerp(float(h.swing), 0.3, min(1.0, dt * 10.0))
 	h.pos += h.knock * dt
@@ -294,6 +296,10 @@ func _attack(target: Dictionary) -> void:
 ## One hero hit on one enemy, with crits, burning, chilling and lifesteal.
 func _strike(e: Dictionary, mult := 1.0) -> void:
 	var dmg: float = stats.attack * stats.mult * mult * (1.0 + stats.dmg_pct) * randf_range(0.92, 1.08)
+	if stats.shatter > 0.0 and e.chill > 0.0:       # Rimebite: chilled foes take more
+		dmg *= 1.0 + stats.shatter
+	if stats.execute > 0.0 and e.hp < e.max_hp * 0.3:   # Headsman: finish the wounded
+		dmg *= 1.0 + stats.execute
 	var color := Color.WHITE
 	if randf() < stats.crit:
 		dmg *= 1.0 + stats.crit_dmg
@@ -307,8 +313,8 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		e.chill = 2.0
 	if stats.lifesteal > 0.0:
 		_heal(dmg * stats.lifesteal)
-	if Run.evolutions.has("hellfire"):
-		_burst(e.pos, dmg * 0.4)
+	if stats.hit_burst > 0.0:                       # Cinder Heart and friends
+		_burst(e.pos, dmg * stats.hit_burst)
 	_spray(e.pos + Vector2(0, -e.radius), 3, 30.0, e.pos.y)
 
 
@@ -335,14 +341,18 @@ func _burst(pos: Vector2, dmg: float) -> void:
 func _hit_hero(dmg: float, source := {}) -> void:
 	if hero.invuln > 0.0 or defeat_time >= 0.0:
 		return
+	if randf() < stats.dodge:                       # dodge chance from swift skills
+		hero.invuln = 0.15
+		_float_text(hero.pos + Vector2(0, -28), "DODGE", Color("c890ff"))
+		return
 	hero.invuln = 0.25
 	dmg *= 1.0 - stats.armor / (stats.armor + 45.0)
 	Run.hp -= dmg
 	shake = max(shake, 0.1)
 	_spray(hero.pos + Vector2(0, -12), 6, 50.0, hero.pos.y)
 	_float_text(hero.pos + Vector2(0, -28), "-%d" % roundi(dmg), Color("ff5a4a"))
-	if stats.powers.has("thorns") and not source.is_empty():
-		_hurt(source, 6.0 * (1.0 + 0.25 * Run.stage), Color("b0ffb0"))
+	if stats.thorns > 0.0 and not source.is_empty():
+		_hurt(source, 6.0 * stats.thorns * (1.0 + 0.25 * Run.stage), Color("b0ffb0"))
 	if Run.hp <= 0.0:
 		_begin_defeat()
 		return
@@ -418,24 +428,24 @@ func _skills_step(dt: float) -> void:
 	# Warding Blades: blades orbit the hero and cut whatever they touch.
 	if stats.orbit_blades > 0:
 		hero.orbit += dt * 3.2
-		var radius := 24.0 if Run.evolutions.has("reaver") else 19.0
+		var radius := 24.0 if stats.orbit_heal > 0.0 else 19.0
 		for i in stats.orbit_blades:
 			var blade: Vector2 = hero.pos + Vector2(0, -8) + Vector2.from_angle(hero.orbit + i * TAU / stats.orbit_blades) * radius
 			for e in enemies:
 				if e.orbit_cd <= 0.0 and e.pos.distance_to(blade) < e.radius + 4.0:
 					e.orbit_cd = 0.45
-					_hurt(e, stats.attack * (0.9 if Run.evolutions.has("reaver") else 0.6) * (1.0 + stats.dmg_pct), Color("9fd0ff"))
-					if Run.evolutions.has("reaver"):
-						_heal(1.0)
+					_hurt(e, stats.attack * (0.9 if stats.orbit_heal > 0.0 else 0.6) * (1.0 + stats.dmg_pct), Color("9fd0ff"))
+					if stats.orbit_heal > 0.0:
+						_heal(stats.orbit_heal)
 	# Winter's Grasp: a frost nova every 4 seconds.
-	if Run.evolutions.has("winter"):
+	if stats.nova > 0.0:
 		hero.nova += dt
 		if hero.nova >= 4.0:
 			hero.nova = 0.0
 			effects.append({"kind": "ring", "pos": hero.pos, "radius": 50.0, "life": 0.5, "duration": 0.5, "color": Color("8fd8ff")})
 			for e in enemies:
 				if e.pos.distance_to(hero.pos) < 50.0:
-					_hurt(e, stats.attack * 1.5 * (1.0 + stats.dmg_pct), Color("8fd8ff"))
+					_hurt(e, stats.attack * 1.5 * stats.nova * (1.0 + stats.dmg_pct), Color("8fd8ff"))
 					e.chill = 3.0
 
 
@@ -453,7 +463,7 @@ func _enemies_step(dt: float) -> void:
 		var speed: float = d.speed
 		if e.chill > 0.0:
 			e.chill -= dt
-			speed *= max(0.3, 1.0 - 0.2 * max(1, stats.chill) - (0.2 if Run.evolutions.has("winter") else 0.0))
+			speed *= max(0.3, 1.0 - 0.2 * max(1, stats.chill))
 
 		var to_hero: Vector2 = hero.pos - e.pos
 		var dist := to_hero.length()
@@ -513,9 +523,13 @@ func _enemies_step(dt: float) -> void:
 
 
 func _deaths_step() -> void:
-	for e in enemies:
-		if e.hp <= 0.0:
+	# Explosions from kills can kill more enemies, so keep going until none are left.
+	var dead := enemies.filter(func(e): return e.hp <= 0.0 and not e.has("dead"))
+	while not dead.is_empty():
+		for e in dead:
+			e.dead = true
 			_kill(e)
+		dead = enemies.filter(func(e): return e.hp <= 0.0 and not e.has("dead"))
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
 
 
@@ -524,8 +538,10 @@ func _kill(e: Dictionary) -> void:
 	if Run.add_xp(GameData.ENEMIES[e.type].xp):
 		_float_text(hero.pos + Vector2(0, -40), "LEVEL UP", Color("6fe07f"), 12)
 	gold_earned += 1 + (4 if e.elite else 0)
-	if stats.powers.has("kill_heal"):
-		_heal(3.0)
+	if stats.kill_heal > 0.0:
+		_heal(stats.kill_heal)
+	if stats.spread > 0.0 and e.burn > 0.0:          # Wildfire: burning foes explode
+		_burst(e.pos, stats.attack * (1.0 + stats.dmg_pct) * 3.0 * stats.spread)
 	if randf() < stats.kill_heal_chance:
 		_heal(4.0)
 		_float_text(hero.pos + Vector2(0, -30), "+4", Color("6fe07f"))
@@ -812,7 +828,7 @@ func _draw_head(h: Dictionary) -> void:
 func _draw_orbit_blades() -> void:
 	if stats.orbit_blades <= 0:
 		return
-	var reaver := Run.evolutions.has("reaver")
+	var reaver: bool = stats.orbit_heal > 0.0
 	var radius := 24.0 if reaver else 19.0
 	for i in stats.orbit_blades:
 		var p: Vector2 = hero.pos + Vector2(0, -8) + Vector2.from_angle(hero.orbit + i * TAU / stats.orbit_blades) * radius
