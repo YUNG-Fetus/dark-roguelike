@@ -29,7 +29,8 @@ wear, half your gold, and each carried item has a 50% chance to be lost.
 ## How to play
 
 * Pick a starting weapon, then pick a path on the map each stage.
-* Fights are automatic. Watch, and press **1 / 2 / 3** (or click) to change the battle speed.
+* Fights are automatic. **1 / 2 / 3 / 4** (or click) set speed 1x, 2x, 4x, 8x. **Space** pauses.
+* Keys: number keys pick cards and open places on the map, **Escape** returns to the map, **Space/Enter** presses the main "Continue" button.
 * After fights: equip or scrap loot, and pick a skill on each level-up (keys 1, 2, 3 work too).
 * Every level-up offers **5 skill cards**. Skills carry **tags** (Fire, Frost, Blade, Volley, Blood, Ward, Swift, Poison, Shadow, Holy, Lightning, Beast, Curse); matching tags boost each other and make you more likely to be offered that tag again.
 * At levels **5, 10 and 15** you **evolve**: pick 1 of 3 evolution cards (tiers 1 to 3). What you can pick depends on your skills, and your pick reshapes which skills you are offered afterwards.
@@ -64,3 +65,4 @@ wear, half your gold, and each carried item has a 50% chance to be lost.
 ## Testing
 
 `godot --headless --path . res://tests/smoke.tscn` plays full runs automatically and prints a summary. Look for lines starting with `ERROR` or `WARN`.
+`BALANCE_RUNS=8 BALANCE_DANGER=0 godot --headless --path . res://tests/balance.tscn` plays expeditions with a smarter bot from a fresh character and prints the win rate (danger 0, 1 or 2).

@@ -45,7 +45,7 @@ func new_game(weapon_type: String) -> void:
 	best_stage = 0
 	expeditions = 0
 	var starter := ItemFactory.make_item("weapon", 0, 0, weapon_type)
-	starter.attack = 4
+	starter.attack = 5
 	gear["weapon"] = starter
 	restock_shop()
 	save()

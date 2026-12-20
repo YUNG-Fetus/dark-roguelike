@@ -31,4 +31,18 @@ func _ready() -> void:
 	await snap("shop")
 	main.hub.show_location("gate")
 	await snap("gate")
+	main.start_expedition(0)
+	for id in ["ember", "cinder", "edge", "haste", "viper", "static"]:
+		Run.skills[id] = 2
+	Run.level = 5
+	Run.refresh()
+	main.show_level_up(func(): pass)
+	await snap("levelup")
+	main.show_spoils("Test")
+	await snap("spoils")
+	main.start_battle("battle")
+	main.battle.game_speed = 1.0
+	for i in 150:
+		await get_tree().process_frame
+	await snap("battle")
 	get_tree().quit()

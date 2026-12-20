@@ -14,6 +14,7 @@ const GOLD := Color("e0a43a")
 var m                         # the main screen (scripts/main.gd)
 var selected := {}            # the item picked on the Stash screen
 var message := ""             # a one line result shown at the top of a place
+var at_map := true            # true while the world map is showing (number keys open places)
 
 
 func _init(main_screen) -> void:
@@ -25,17 +26,20 @@ func _init(main_screen) -> void:
 # ===========================================================================
 
 func show_hub() -> void:
+	at_map = true
 	m.in_expedition = false
 	Run.clear_run()
 	m._clear()
 	m._title("Embervale")
-	m._text("Gold: %d      Click a place on the map." % Home.gold, DIM)
+	m._text("Gold: %d      Click a place, or press its number key. Escape comes back here." % Home.gold, DIM)
 	var map := Control.new()
 	map.custom_minimum_size = MAP_SIZE
 	map.draw.connect(_draw_map.bind(map))
 	m.content.add_child(map)
 	var locations: Dictionary = GameData.hub().locations
+	var number := 0
 	for id in locations:
+		number += 1
 		var loc: Dictionary = locations[id]
 		var center := Vector2(loc.pos[0] * MAP_SIZE.x, loc.pos[1] * MAP_SIZE.y)
 		var b := Button.new()
@@ -49,7 +53,7 @@ func show_hub() -> void:
 		b.tooltip_text = loc.desc
 		b.pressed.connect(show_location.bind(id))
 		var label := Label.new()
-		label.text = loc.name
+		label.text = "%d  %s" % [number, loc.name]
 		label.add_theme_font_size_override("font_size", 13)
 		label.add_theme_color_override("font_color", Color(loc.color))
 		label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -60,6 +64,17 @@ func show_hub() -> void:
 		label.offset_top = -22
 		b.add_child(label)
 		map.add_child(b)
+	_quick_depart()
+
+
+
+## Quick depart: skip walking to the gate.
+func _quick_depart() -> void:
+	var d: Dictionary = Home.danger(m.last_danger)
+	var go: Button = m._button(m.content, "Descend now: %s" % d.name, m.start_expedition.bind(m.last_danger))
+	go.add_theme_color_override("font_color", Color("ff6a5a"))
+	m.primary = go
+	m._text("Space descends at your last danger level. The Gate lets you choose another.", DIM)
 
 
 ## Draws the world: ground, trees, roads and a small building per location.
@@ -96,6 +111,7 @@ func _draw_map(map: Control) -> void:
 # ===========================================================================
 
 func show_location(id: String) -> void:
+	at_map = false
 	var loc: Dictionary = GameData.hub().locations[id]
 	m._clear()
 	m._title(loc.name)
@@ -182,7 +198,7 @@ func _shop() -> void:
 	var total := 0
 	for item in junk:
 		total += Home.sell_price(item)
-	var sell_all: Button = m._button(m.content, "Sell all Common and Magic items you are not wearing (+%dg)" % total, func():
+	var sell_all: Button = m._confirm_button(m.content, "Sell all Common and Magic items you are not wearing (+%dg)" % total, func():
 		for item in junk:
 			Home.sell(item)
 		Home.save()
@@ -229,6 +245,15 @@ func _trainer() -> void:
 
 func _stash() -> void:
 	m._text("Gold %d" % Home.gold, GOLD)
+	m._button(m.content, "Wear all upgrades", func():
+		var n := 0
+		for item in (Home.bag + Home.stash).duplicate():
+			var diff := Run.compare(item)
+			if diff.x + diff.y > 0 and diff.x >= -3 and diff.y >= -3:
+				Home.equip(item)
+				Run.clear_run()
+				n += 1
+		_act("", "Now wearing %d upgrade%s." % [n, "" if n == 1 else "s"]))
 	m._heading("Wearing")
 	var worn = m._row()
 	for slot in GameData.SLOTS:
@@ -257,11 +282,11 @@ func _stash() -> void:
 				m._button(box, "Move to stash", func(): _act(Home.move_to_stash(selected), "Moved to the stash."))
 			else:
 				m._button(box, "Move to backpack", func(): _act(Home.move_to_bag(selected), "Moved to the backpack."))
-			m._button(box, "Sell +%dg" % Home.sell_price(selected), func():
+			m._confirm_button(box, "Sell +%dg" % Home.sell_price(selected), func():
 				var name := ItemFactory.display_name(selected)
 				Home.sell(selected)
 				selected = {}
-				_act("", "Sold %s." % name))
+				_act("", "Sold %s." % name), selected.rarity >= 2)
 
 
 func _where(item: Dictionary) -> String:
@@ -290,6 +315,7 @@ func _tile(parent: Node, item: Dictionary, _where_hint: String) -> void:
 		sb.set_content_margin_all(4)
 		b.add_theme_stylebox_override(state, sb)
 	b.add_theme_color_override("font_color", color)
+	b.tooltip_text = "%s\n%s" % [ItemFactory.display_name(item), "\n".join(ItemFactory.describe(item))]
 	b.pressed.connect(func():
 		selected = item
 		show_location("stash"))

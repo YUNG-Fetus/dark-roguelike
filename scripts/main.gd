@@ -28,6 +28,9 @@ var evo_choices: Array = []     # evolution cards currently on screen
 var evo_tier := 1
 var hub: HubScreens            # the home map and its places (scripts/hub_screens.gd)
 var in_expedition := false
+var side_box: PanelContainer        # the hero panel on the left
+var primary: Button                 # the main "go on" button of this screen (Space or Enter presses it)
+var last_danger := 0                # the danger level you last descended at
 
 
 func _ready() -> void:
@@ -58,7 +61,7 @@ func _build_layout() -> void:
 	ui_root.add_child(columns)
 
 	# Left: hero panel.
-	var side_box := PanelContainer.new()
+	side_box = PanelContainer.new()
 	side_box.custom_minimum_size = Vector2(250, 0)
 	columns.add_child(side_box)
 	side_panel = VBoxContainer.new()
@@ -99,6 +102,7 @@ func show_start() -> void:
 
 ## Leave the hub and descend. "danger" is an index into data/hub.json "danger".
 func start_expedition(danger: int) -> void:
+	last_danger = danger
 	Run.begin_expedition(danger)
 	in_expedition = true
 	show_map()
@@ -207,6 +211,7 @@ func show_level_up(next: Callable) -> void:
 	_clear()
 	level_callback = next
 	level_choices = Run.level_up_choices()
+	side_box.visible = false       # use the full width so all cards fit on one row
 	_title("Level up: choose a skill")
 	var row := _row()
 	for i in level_choices.size():
@@ -220,7 +225,7 @@ func show_level_up(next: Callable) -> void:
 				text += "\n[color=#%s]%s per %s point[/color]" % [GameData.tag_color(tag).to_html(false), line, GameData.tags()[tag]]
 		text += "\n\n%s\n[color=#8a8070]Level %d of %d[/color]" % [_tag_chips(sk.tags), Run.skill(id) + 1, int(sk.max)]
 		var accent: Color = Color("ff9a30") if sk.has("requires_evolution") else GameData.tag_color(sk.tags[0])
-		_rich_card(row, text, accent, pick_level.bind(i), Vector2(195, 240))
+		_rich_card(row, text, accent, pick_level.bind(i), Vector2(172, 260))
 	var reroll := _button(content, "Reroll cards (%d left)" % Run.rerolls, func():
 		Run.use_reroll()
 		show_level_up(level_callback))
@@ -241,6 +246,7 @@ func show_evolution(tier: int, next: Callable) -> void:
 	level_callback = next
 	evo_tier = tier
 	evo_choices = Run.evolution_choices(tier)
+	side_box.visible = false
 	_title("Evolution: choose your path")
 	var row := _row()
 	var defs := GameData.evolutions()
@@ -256,7 +262,7 @@ func show_evolution(tier: int, next: Callable) -> void:
 		var tag_list: Array = d.tags.keys()
 		if not tag_list.is_empty():
 			text += "\n\n" + _tag_chips(tag_list)
-		_rich_card(row, text, Color("ff9a30"), pick_evolution.bind(i), Vector2(200, 300))
+		_rich_card(row, text, Color("ff9a30"), pick_evolution.bind(i), Vector2(285, 320))
 	var reroll := _button(content, "Reroll evolutions (%d left)" % Run.rerolls, func():
 		Run.use_reroll()
 		show_evolution(evo_tier, level_callback))
@@ -281,7 +287,7 @@ func _unlock_text(evo_id: String) -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed):
+	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var index := -1
 	match event.keycode:
@@ -291,12 +297,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_4: index = 3
 		KEY_5: index = 4
 		KEY_6: index = 5
-	if index < 0:
-		return
+		KEY_7: index = 6
+		KEY_8: index = 7
 	if not level_choices.is_empty():
-		pick_level(index)
-	elif not evo_choices.is_empty():
-		pick_evolution(index)
+		if index >= 0:
+			pick_level(index)
+		return
+	if not evo_choices.is_empty():
+		if index >= 0:
+			pick_evolution(index)
+		return
+	if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and primary != null and is_instance_valid(primary):
+		primary.pressed.emit()
+		return
+	# At home: number keys open the places on the map, Escape goes back to the map.
+	if not in_expedition and Home.started and battle == null:
+		if hub.at_map and index >= 0:
+			var ids: Array = GameData.hub().locations.keys()
+			if index < ids.size():
+				hub.show_location(ids[index])
+		elif not hub.at_map and event.keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
+			hub.show_hub()
 
 
 # --- loot ------------------------------------------------------------------
@@ -307,11 +328,21 @@ func show_spoils(message: String, is_boss := false) -> void:
 	_text(message)
 	_loot_section("New loot", Run.new_loot, show_spoils.bind(message, is_boss))
 	_loot_section("Backpack", Run.backpack, show_spoils.bind(message, is_boss))
-	_text("Unused loot stays in your backpack. Scrap what you do not need for gold.", DIM)
+	var quick := HBoxContainer.new()
+	content.add_child(quick)
+	_button(quick, "Equip all upgrades", func():
+		var n := Run.equip_upgrades()
+		show_spoils(("Equipped %d upgrade%s. " % [n, "" if n == 1 else "s"]) + message, is_boss))
+	_button(quick, "Scrap all Common", func():
+		for item in (Run.new_loot + Run.backpack).duplicate():
+			if item.rarity == 0:
+				Run.scrap(item)
+		show_spoils(message, is_boss))
+	_text("Unused loot stays in your backpack. Scrap what you do not need for gold.   Space continues.", DIM)
 	if is_boss:
-		_button(content, "Finish the run", show_end.bind(true))
+		primary = _button(content, "Finish the run", show_end.bind(true))
 	else:
-		_button(content, "Continue", next_stage)
+		primary = _button(content, "Continue", next_stage)
 
 
 ## A row of item cards with Equip / Scrap buttons. "refresh" redraws the screen.
@@ -323,7 +354,7 @@ func _loot_section(heading: String, items: Array, refresh: Callable) -> void:
 	for item in items.duplicate():
 		var card := _item_card(row, item)
 		_button(card, "Equip", func(): Run.equip(item); refresh.call())
-		_button(card, "Scrap +%dg" % item.value, func(): Run.scrap(item); refresh.call())
+		_confirm_button(card, "Scrap +%dg" % item.value, func(): Run.scrap(item); refresh.call(), item.rarity >= 2)
 
 
 func next_stage() -> void:
@@ -353,7 +384,7 @@ func _choose_event_option(option: Dictionary) -> void:
 		_title("Aftermath")
 		_text(option.result)
 		_text("Your oath: %s" % Run.oath_name(), GOLD)
-		_button(content, "Continue", next_stage)
+		primary = _button(content, "Continue", next_stage)
 	else:
 		show_spoils(option.result)
 
@@ -389,7 +420,7 @@ func show_merchant() -> void:
 			buy.disabled = Run.gold < item.price
 	_loot_section("Your loot", Run.new_loot, show_merchant)
 	_loot_section("Backpack", Run.backpack, show_merchant)
-	_button(content, "Leave", next_stage)
+	primary = _button(content, "Leave", next_stage)
 
 
 func show_end(won: bool) -> void:
@@ -408,7 +439,7 @@ func show_end(won: bool) -> void:
 	for id in summary.levels:
 		_text("%s skill level up: now %d" % [GameData.grind().skills[id].name, Home.skill_level(id)], Color("6fe07f"))
 	_text("+%d Ember Shards (you now have %d)." % [summary.shards, Meta.shards], GOLD)
-	_button(content, "Return to Embervale", func():
+	primary = _button(content, "Return to Embervale", func():
 		Run.clear_run()
 		hub.show_hub())
 
@@ -553,6 +584,8 @@ func _rich_card(parent: Node, bbcode: String, border: Color, on_press: Callable,
 # ===========================================================================
 
 func _clear() -> void:
+	primary = null
+	side_box.visible = true
 	level_choices = []
 	evo_choices = []
 	for child in content.get_children():
@@ -634,9 +667,37 @@ func _item_card(parent: Node, item: Dictionary) -> VBoxContainer:
 		t += "[color=#ff9a30]%s[/color]\n" % item.power_text
 	var diff := Run.compare(item)
 	t += "Damage %s   Toughness %s" % [_signed(diff.x), _signed(diff.y)]
+	var worn = Run.gear.get(item.slot)
+	if worn != null and not is_same(worn, item):
+		t += "\n[color=#8a8070]Replaces %s:[/color]" % ItemFactory.display_name(worn)
+		for stat in [["attack", "Attack"], ["armor", "Armor"], ["hp", "HP"]]:
+			var d: int = item[stat[0]] - worn[stat[0]]
+			if d != 0:
+				t += "\n  %s %s" % [stat[1], _signed_number(d)]
 	label.text = t
+	panel.tooltip_text = "%s\n%s" % [ItemFactory.display_name(item), "\n".join(ItemFactory.describe(item))]
 	box.add_child(label)
 	return box
+
+
+func _signed_number(v: int) -> String:
+	return "[color=#6fe07f]+%d[/color]" % v if v > 0 else "[color=#ff6a5a]%d[/color]" % v
+
+
+## A button that needs a second click ("Sure?") when "needs_confirm" is true.
+func _confirm_button(parent: Node, text: String, on_confirm: Callable, needs_confirm := true) -> Button:
+	var b := Button.new()
+	b.text = text
+	var armed := [false]
+	b.pressed.connect(func():
+		if needs_confirm and not armed[0]:
+			armed[0] = true
+			b.text = "Sure? Click again"
+			b.modulate = Color(1, 0.6, 0.5)
+		else:
+			on_confirm.call())
+	parent.add_child(b)
+	return b
 
 
 func _signed(v: int) -> String:

@@ -161,7 +161,7 @@ func calc_stats(with_gear: Dictionary) -> Dictionary:
 	s.crit = min(0.8, 0.05 + fx.get("crit", 0.0))
 	s.crit_dmg = 0.5 + fx.get("crit_dmg", 0.0)
 	s.armor = gear_armor + fx.get("armor", 0.0) + max(0, -darkness)
-	s.max_hp = 100.0 + gear_hp + fx.get("max_hp", 0.0) + 6.0 * (level - 1) + 10.0 * max(0, -darkness) - curse
+	s.max_hp = 120.0 + gear_hp + fx.get("max_hp", 0.0) + 6.0 * (level - 1) + 10.0 * max(0, -darkness) - curse
 	s.move = fx.get("move", 0.0)
 	s.lifesteal = fx.get("lifesteal", 0.0)
 	s.targets = 1 + int(fx.get("targets", 0.0))
@@ -279,6 +279,17 @@ func equip(item: Dictionary) -> void:
 	gear[item.slot] = item
 	refresh()
 	hp = min(stats.max_hp, hp + max(0.0, stats.max_hp - old_max))
+
+
+## Wear every carried item that makes you stronger overall. Returns how many.
+func equip_upgrades() -> int:
+	var count := 0
+	for item in (new_loot + backpack).duplicate():
+		var diff := compare(item)
+		if diff.x + diff.y > 0 and diff.x >= -3 and diff.y >= -3:
+			equip(item)
+			count += 1
+	return count
 
 
 func scrap(item: Dictionary) -> void:

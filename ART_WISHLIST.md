@@ -34,3 +34,12 @@ Target style: **16-bit pixel art, grimdark**. Hero is 16x24 px today and drawn
 - One static scene illustration per place: Town Square, Shop, Trainer, Stash, Tavern, Forge, Shrine, Expedition Gate (currently rectangles listed in data/hub.json)
 - Item icons for every slot and rarity for the inventory tiles
 - Skill icons for the 15 grindable skills
+
+## Animation sets for a Baldur's Gate look (what we would need)
+Everything below is currently faked in code (bobbing, leaning, lunging, tinting). Real art needs frames per direction (at least left/right; ideally 4 or 8 directions for the free-roaming feel).
+- **Hero (layered, so gear shows):** idle (breathing, 4 to 6 frames), walk (6 to 8), run, attack per weapon type (sword slash and thrust, axe overhead and sweep, bow draw and release, staff cast), hurt/flinch, stagger/kneel, death (collapse and fall), victory pose, level-up flare. Each layer (body, cape, armor, helm, weapon, off-hand, later rings and gloves) must share frame size and anchor.
+- **Execution set:** 3 to 5 beheading and finishing-move animations (slash, spin, overhead cleave, thrust), each with hero frames, victim frames, a flying head sprite sheet and a blood spray sheet.
+- **Each enemy type:** idle, walk, attack (melee swing or cast), hurt, death variant A (fall), death variant B (shatter or burn), and a headless-body version. Bats need a flap loop. Bosses need a telegraph frame for each attack.
+- **Elites and champions:** an aura or armor overlay for each type rather than a tint.
+- **Effects:** fire, frost, poison cloud, holy light, lightning arcs, curse sigils, orbit blades, hit sparks and projectile trails as small looping sprite sheets.
+- **Hub:** idle loops for the shopkeeper, trainer, smith (hammering), tavern keeper, shrine flames, and gate torches.
