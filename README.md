@@ -12,6 +12,12 @@ change your gear and your hero's look. Built with **Godot 4.8** and GDScript.
 4. The first open takes a few seconds while Godot imports things. Ignore the "Godot Engine" version warnings if any appear.
 5. Press **F5** (or the play triangle top right). The game opens in a window.
 
+## Playing the latest version in your browser
+
+Every change that lands on `main` is rebuilt automatically as a web game. Open the
+link on the repo's **Settings > Pages** screen and refresh it to see the newest version.
+No downloading or importing needed. (To change the game itself you still use Godot, as above.)
+
 ## How to play
 
 * Pick a starting weapon, then pick a path on the map each stage.
