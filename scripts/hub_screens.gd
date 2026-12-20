@@ -12,13 +12,14 @@ const DIM := Color("8a8070")
 const GOLD := Color("e0a43a")
 
 var m                         # the main screen (scripts/main.gd)
-var selected := {}            # the item picked on the Stash screen
+var eq: EquipmentScreen       # the paper-doll equipment screen shown at the Stash
 var message := ""             # a one line result shown at the top of a place
 var at_map := true            # true while the world map is showing (number keys open places)
 
 
 func _init(main_screen) -> void:
 	m = main_screen
+	eq = EquipmentScreen.new(main_screen, Home)
 
 
 # ===========================================================================
@@ -130,7 +131,9 @@ func show_location(id: String) -> void:
 		"gate": _gate()
 	m._button(m.content, "Back to the map", func():
 		message = ""
-		selected = {}
+		eq.selected = {}
+		eq.selected_pos = ""
+		eq.message = ""
 		show_hub())
 
 
@@ -179,7 +182,7 @@ func _town() -> void:
 # --- shop --------------------------------------------------------------------
 
 func _shop() -> void:
-	m._text("Gold: %d    Backpack %d/%d" % [Home.gold, Home.bag.size(), Home.BAG_CAPACITY], GOLD)
+	m._text("Gold: %d    Backpack %d/%d    Jewelry pouch %d/%d" % [Home.gold, Home.bag.size(), Home.BAG_CAPACITY, Home.jewelry.size(), Home.JEWELRY_CAPACITY], GOLD)
 	var row = m._row()
 	for item in Home.shop_stock.duplicate():
 		var card: VBoxContainer = m._item_card(row, item)
@@ -192,7 +195,7 @@ func _shop() -> void:
 		m._text("Sold out. New stock arrives after your next expedition.", DIM)
 	m._heading("Sell")
 	var junk := []
-	for item in Home.bag + Home.stash:
+	for item in Home.everything():
 		if item.rarity <= 1:
 			junk.append(item)
 	var total := 0
@@ -241,85 +244,12 @@ func _trainer() -> void:
 				Color("6fe07f") if reached else DIM)
 
 
-# --- stash / inventory ----------------------------------------------------------
+# --- stash / equipment ----------------------------------------------------------
 
 func _stash() -> void:
 	m._text("Gold %d" % Home.gold, GOLD)
-	m._button(m.content, "Wear all upgrades", func():
-		var n := 0
-		for item in (Home.bag + Home.stash).duplicate():
-			var diff := Run.compare(item)
-			if diff.x + diff.y > 0 and diff.x >= -3 and diff.y >= -3:
-				Home.equip(item)
-				Run.clear_run()
-				n += 1
-		_act("", "Now wearing %d upgrade%s." % [n, "" if n == 1 else "s"]))
-	m._heading("Wearing")
-	var worn = m._row()
-	for slot in GameData.SLOTS:
-		if Home.gear.has(slot):
-			_tile(worn, Home.gear[slot], "worn")
-		else:
-			var empty = m._add_label(worn, "Empty %s" % slot, 13, Color("555555"))
-			empty.custom_minimum_size = Vector2(120, 40)
-	m._heading("Backpack  %d / %d" % [Home.bag.size(), Home.BAG_CAPACITY])
-	var bag_row = m._row()
-	for item in Home.bag:
-		_tile(bag_row, item, "bag")
-	m._heading("Stash  %d / %d" % [Home.stash.size(), Home.STASH_CAPACITY])
-	var stash_row = m._row()
-	for item in Home.stash:
-		_tile(stash_row, item, "stash")
-	if not selected.is_empty():
-		m._heading("Selected")
-		var box: VBoxContainer = m._item_card(m._row(), selected)
-		var where := _where(selected)
-		if where == "worn":
-			m._button(box, "Take off", func(): _act(Home.unequip(selected), "Took off %s." % ItemFactory.display_name(selected)))
-		else:
-			m._button(box, "Wear", func(): _act(Home.equip(selected), "Now wearing %s." % ItemFactory.display_name(selected)))
-			if where == "bag":
-				m._button(box, "Move to stash", func(): _act(Home.move_to_stash(selected), "Moved to the stash."))
-			else:
-				m._button(box, "Move to backpack", func(): _act(Home.move_to_bag(selected), "Moved to the backpack."))
-			m._confirm_button(box, "Sell +%dg" % Home.sell_price(selected), func():
-				var name := ItemFactory.display_name(selected)
-				Home.sell(selected)
-				selected = {}
-				_act("", "Sold %s." % name), selected.rarity >= 2)
-
-
-func _where(item: Dictionary) -> String:
-	if Home.gear.get(item.slot) != null and is_same(Home.gear[item.slot], item):
-		return "worn"
-	return "bag" if Home.bag.any(func(i): return is_same(i, item)) else "stash"
-
-
-func _act(error: String, success: String) -> void:
-	Home.save()
-	message = error if error != "" else success
-	show_location("stash")
-
-
-## A small clickable tile for one item.
-func _tile(parent: Node, item: Dictionary, _where_hint: String) -> void:
-	var is_selected := not selected.is_empty() and is_same(selected, item)
-	var b := Button.new()
-	b.text = "%s\n%s" % [ItemFactory.display_name(item), item.slot.capitalize()]
-	b.custom_minimum_size = Vector2(120, 44)
-	b.add_theme_font_size_override("font_size", 11)
-	b.clip_text = true
-	var color := ItemFactory.rarity_color(item)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		var sb: StyleBoxFlat = m._panel_style(Color("2a2236") if is_selected else Color("1a1422"), color)
-		sb.set_content_margin_all(4)
-		b.add_theme_stylebox_override(state, sb)
-	b.add_theme_color_override("font_color", color)
-	b.tooltip_text = "%s\n%s" % [ItemFactory.display_name(item), "\n".join(ItemFactory.describe(item))]
-	b.pressed.connect(func():
-		selected = item
-		show_location("stash"))
-	parent.add_child(b)
+	eq.redraw = func(): show_location("stash")
+	eq.build()
 
 
 # --- tavern --------------------------------------------------------------------
@@ -347,7 +277,7 @@ func _tavern() -> void:
 
 func _forge() -> void:
 	m._text("Gold: %d    Smithing %d    Items can reach +%d" % [Home.gold, Home.skill_level("smithing"), Home.max_plus()], GOLD)
-	var items: Array = Home.gear.values() + Home.bag + Home.stash
+	var items: Array = Home.gear.values() + Home.everything()
 	var row = m._row()
 	for item in items:
 		var box: VBoxContainer = m._item_card(row, item)
@@ -378,7 +308,8 @@ func _shrine() -> void:
 
 func _gate() -> void:
 	var s := Run.stats
-	m._text("You will wear: " + ", ".join(Home.gear.values().map(func(i): return ItemFactory.display_name(i))))
+	m._text("You are a %s, wearing %d items: %s." % [Run.class_def().name, Home.gear.size(),
+		", ".join(["weapon", "offhand", "chest"].filter(func(p): return Home.gear.has(p)).map(func(p): return ItemFactory.display_name(Home.gear[p])))])
 	m._text("Power: %.1f damage per second, %d HP.%s" % [s.dps, roundi(s.max_hp),
 		"" if Home.meal == "" else "   You are well fed."], DIM)
 	m._heading("Choose a danger level")

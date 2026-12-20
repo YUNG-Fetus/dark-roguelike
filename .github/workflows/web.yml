@@ -53,7 +53,7 @@ jobs:
           <html><head><meta charset="utf-8">
           <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
           <meta http-equiv="refresh" content="0; url=game-$BUILD.html">
-          <title>Crypt of Embers</title></head>
+          <title>The Ninth Dimming</title></head>
           <body style="background:#0d0a12;color:#e8dcc8;font-family:sans-serif">Loading build $BUILD...
           <script>location.replace("game-$BUILD.html");</script></body></html>
           HTML

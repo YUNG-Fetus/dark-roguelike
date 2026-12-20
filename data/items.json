@@ -1,0 +1,676 @@
+{
+ "_note": "How each kind of gear is generated. armor/hp are [low, high] before depth and rarity scaling. affix_scale multiplies rolled affix values (small slots are weaker). pool = affixes that can roll. weight = how often the kind drops. weighted = armor-layer pieces that roll Light/Medium/Heavy.",
+ "weight_mult": {
+  "armor": [
+   0.75,
+   1.0,
+   1.3
+  ]
+ },
+ "legend_words": [
+  "Hollow",
+  "Gravebound",
+  "Emberforged",
+  "Dreamtouched",
+  "Ashen"
+ ],
+ "kinds": {
+  "weapon": {
+   "names": [
+    "Blade",
+    "Blade",
+    "Blade",
+    "Blade"
+   ],
+   "drop": 3,
+   "attack": [
+    4,
+    6
+   ],
+   "affix_scale": 1.0,
+   "affix_max": 3,
+   "pool": [
+    "dmg_pct",
+    "speed_pct",
+    "crit",
+    "crit_dmg",
+    "lifesteal"
+   ]
+  },
+  "offhand": {
+   "names": [
+    "Shield",
+    "Buckler",
+    "Bulwark",
+    "Aegis"
+   ],
+   "drop": 1.5,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "armor",
+    "hp",
+    "dodge",
+    "thorns",
+    "crit",
+    "dmg_pct"
+   ]
+  },
+  "helm": {
+   "names": [
+    "Cap",
+    "Helm",
+    "Horned Helm",
+    "Crown"
+   ],
+   "drop": 1.5,
+   "armor": [
+    1.5,
+    2.5
+   ],
+   "weighted": true,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "crit_dmg",
+    "crit",
+    "hp",
+    "armor",
+    "dmg_pct"
+   ]
+  },
+  "hood": {
+   "names": [
+    "Hood",
+    "Cowl",
+    "Deep Hood",
+    "Veilhood"
+   ],
+   "drop": 1,
+   "armor": [
+    0,
+    0.4
+   ],
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "crit_dmg",
+    "crit",
+    "hp",
+    "dodge",
+    "dmg_pct"
+   ]
+  },
+  "mask": {
+   "names": [
+    "Rag Mask",
+    "Leather Mask",
+    "Bone Mask",
+    "Dream Mask"
+   ],
+   "drop": 0.7,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "crit_dmg",
+    "crit",
+    "dodge",
+    "dmg_pct",
+    "lifesteal"
+   ]
+  },
+  "gorget": {
+   "names": [
+    "Collar",
+    "Gorget",
+    "Bevor",
+    "Dread Gorget"
+   ],
+   "drop": 0.7,
+   "armor": [
+    0.5,
+    1.0
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "armor",
+    "hp",
+    "thorns"
+   ]
+  },
+  "pauldron_l": {
+   "names": [
+    "Pauldron",
+    "Pauldron",
+    "Spaulder",
+    "Warspaulder"
+   ],
+   "drop": 0.8,
+   "armor": [
+    0.7,
+    1.3
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "thorns",
+    "armor",
+    "hp",
+    "dodge"
+   ]
+  },
+  "pauldron_r": {
+   "names": [
+    "Pauldron",
+    "Pauldron",
+    "Spaulder",
+    "Warspaulder"
+   ],
+   "drop": 0.8,
+   "armor": [
+    0.7,
+    1.3
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "thorns",
+    "armor",
+    "hp",
+    "dodge"
+   ]
+  },
+  "cloak": {
+   "names": [
+    "Rag Cloak",
+    "Cloak",
+    "Mantle",
+    "Shroud"
+   ],
+   "drop": 1,
+   "armor": [
+    0,
+    0.5
+   ],
+   "affix_scale": 0.7,
+   "affix_max": 2,
+   "pool": [
+    "dodge",
+    "hp",
+    "armor",
+    "thorns",
+    "move_pct"
+   ]
+  },
+  "shirt": {
+   "names": [
+    "Shirt",
+    "Gambeson",
+    "Tunic",
+    "Silk Shirt"
+   ],
+   "robe_names": [
+    "Robe",
+    "Wool Robe",
+    "Scholar's Robe",
+    "Dreamweave Robe"
+   ],
+   "drop": 1,
+   "armor": [
+    0,
+    0.5
+   ],
+   "hp": [
+    3,
+    6
+   ],
+   "robe_chance": 0.3,
+   "robe_bonus": {
+    "dmg_pct": 0.12,
+    "max_hp": 20
+   },
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "hp",
+    "regen",
+    "armor"
+   ]
+  },
+  "chest": {
+   "names": [
+    "Jerkin",
+    "Mail",
+    "Plate",
+    "Raiment"
+   ],
+   "drop": 1.5,
+   "armor": [
+    3,
+    4
+   ],
+   "hp": [
+    8,
+    8
+   ],
+   "weighted": true,
+   "affix_scale": 0.8,
+   "affix_max": 3,
+   "pool": [
+    "hp",
+    "regen",
+    "armor",
+    "thorns",
+    "dodge"
+   ]
+  },
+  "tabard": {
+   "names": [
+    "Rag Tabard",
+    "Surcoat",
+    "Tabard",
+    "Heraldic Tabard"
+   ],
+   "drop": 0.8,
+   "armor": [
+    0,
+    0.4
+   ],
+   "hp": [
+    2,
+    5
+   ],
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "hp",
+    "regen",
+    "armor"
+   ]
+  },
+  "vambrace_l": {
+   "names": [
+    "Bracer",
+    "Vambrace",
+    "Rerebrace",
+    "Warvambrace"
+   ],
+   "drop": 0.6,
+   "armor": [
+    0.4,
+    0.8
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "thorns",
+    "armor",
+    "dodge",
+    "speed_pct"
+   ]
+  },
+  "vambrace_r": {
+   "names": [
+    "Bracer",
+    "Vambrace",
+    "Rerebrace",
+    "Warvambrace"
+   ],
+   "drop": 0.6,
+   "armor": [
+    0.4,
+    0.8
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "thorns",
+    "armor",
+    "dodge",
+    "speed_pct"
+   ]
+  },
+  "gloves": {
+   "names": [
+    "Rag Gloves",
+    "Gloves",
+    "Fine Gloves",
+    "Silk Gloves"
+   ],
+   "drop": 1,
+   "armor": [
+    0,
+    0.3
+   ],
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "speed_pct",
+    "crit",
+    "lifesteal"
+   ]
+  },
+  "gauntlets": {
+   "names": [
+    "Gauntlets",
+    "Gauntlets",
+    "Plate Gauntlets",
+    "War Gauntlets"
+   ],
+   "drop": 0.8,
+   "armor": [
+    0.6,
+    1.0
+   ],
+   "weighted": true,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "speed_pct",
+    "crit",
+    "lifesteal"
+   ]
+  },
+  "belt": {
+   "names": [
+    "Rope Belt",
+    "Leather Belt",
+    "Studded Belt",
+    "War Belt"
+   ],
+   "drop": 1,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "hp",
+    "regen",
+    "lifesteal",
+    "crit"
+   ]
+  },
+  "tassets": {
+   "names": [
+    "Tassets",
+    "Tassets",
+    "Plate Tassets",
+    "War Tassets"
+   ],
+   "drop": 0.8,
+   "armor": [
+    0.7,
+    1.2
+   ],
+   "weighted": true,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "armor",
+    "hp",
+    "thorns"
+   ]
+  },
+  "trousers": {
+   "names": [
+    "Rag Trousers",
+    "Trousers",
+    "Hose",
+    "Silk Hose"
+   ],
+   "drop": 1,
+   "armor": [
+    0,
+    0.3
+   ],
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "move_pct",
+    "dodge",
+    "regen"
+   ]
+  },
+  "greaves": {
+   "names": [
+    "Greaves",
+    "Greaves",
+    "Plate Greaves",
+    "War Greaves"
+   ],
+   "drop": 1,
+   "armor": [
+    1.0,
+    1.6
+   ],
+   "weighted": true,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "move_pct",
+    "dodge",
+    "armor"
+   ]
+  },
+  "socks": {
+   "names": [
+    "Rag Socks",
+    "Wool Socks",
+    "Fine Socks",
+    "Silk Socks"
+   ],
+   "drop": 0.6,
+   "affix_scale": 0.5,
+   "affix_max": 2,
+   "pool": [
+    "move_pct",
+    "dodge",
+    "regen"
+   ]
+  },
+  "boots": {
+   "names": [
+    "Boots",
+    "Boots",
+    "Plate Boots",
+    "War Boots"
+   ],
+   "drop": 1,
+   "armor": [
+    0.7,
+    1.1
+   ],
+   "weighted": true,
+   "affix_scale": 0.6,
+   "affix_max": 2,
+   "pool": [
+    "move_pct",
+    "dodge",
+    "armor",
+    "regen"
+   ]
+  },
+  "ring": {
+   "names": [
+    "Copper Ring",
+    "Iron Ring",
+    "Silver Ring",
+    "Gold Ring"
+   ],
+   "drop": 3,
+   "jewelry": true,
+   "affix_min": 1,
+   "affix_max": 2,
+   "affix_scale": 0.55,
+   "pool": [
+    "dmg_pct",
+    "crit",
+    "crit_dmg",
+    "speed_pct",
+    "hp",
+    "lifesteal",
+    "move_pct"
+   ]
+  },
+  "bracelet": {
+   "names": [
+    "Cord Bracelet",
+    "Iron Band",
+    "Silver Bangle",
+    "Gilded Cuff"
+   ],
+   "drop": 1.5,
+   "jewelry": true,
+   "affix_min": 1,
+   "affix_max": 1,
+   "affix_scale": 0.45,
+   "pool": [
+    "dmg_pct",
+    "crit",
+    "hp",
+    "armor",
+    "speed_pct",
+    "dodge"
+   ]
+  },
+  "amulet": {
+   "names": [
+    "Charm Amulet",
+    "Bone Amulet",
+    "Silver Amulet",
+    "Relic Amulet"
+   ],
+   "drop": 1,
+   "jewelry": true,
+   "affix_min": 2,
+   "affix_max": 3,
+   "affix_scale": 0.9,
+   "pool": [
+    "dmg_pct",
+    "crit",
+    "crit_dmg",
+    "hp",
+    "lifesteal",
+    "speed_pct",
+    "regen"
+   ]
+  },
+  "chain": {
+   "names": [
+    "Bone Chain",
+    "Iron Chain",
+    "Silver Chain",
+    "Pendant Chain"
+   ],
+   "drop": 1,
+   "jewelry": true,
+   "affix_min": 1,
+   "affix_max": 1,
+   "affix_scale": 0.5,
+   "pool": [
+    "hp",
+    "crit",
+    "dmg_pct",
+    "dodge",
+    "regen"
+   ]
+  },
+  "charm": {
+   "names": [
+    "Charm",
+    "Ring Charm",
+    "Fetish",
+    "Relic"
+   ],
+   "drop": 1.5,
+   "jewelry": true,
+   "affix_min": 1,
+   "affix_max": 2,
+   "affix_scale": 0.7,
+   "pool": [
+    "hp",
+    "regen",
+    "lifesteal",
+    "crit",
+    "dmg_pct"
+   ]
+  }
+ },
+ "offhand_types": {
+  "shield": {
+   "name": "Shield",
+   "armor": [
+    1.5,
+    2.5
+   ],
+   "hp": [
+    4,
+    6
+   ],
+   "bonus": {},
+   "desc": "Stout. Armor and hit points."
+  },
+  "quiver": {
+   "name": "Quiver",
+   "bonus": {
+    "crit": 0.04
+   },
+   "desc": "Steadies your aim: +4% crit."
+  },
+  "spellbook": {
+   "name": "Spellbook",
+   "attack": [
+    1,
+    2
+   ],
+   "bonus": {},
+   "desc": "Adds to your base attack."
+  },
+  "vial": {
+   "name": "Poison Vial",
+   "bonus": {
+    "poison": 1
+   },
+   "desc": "Your hits poison foes."
+  },
+  "symbol": {
+   "name": "Holy Symbol",
+   "bonus": {
+    "bane": 0.08
+   },
+   "desc": "+8% damage to champions and bosses."
+  },
+  "relic": {
+   "name": "Pact Relic",
+   "bonus": {
+    "hex": 0.05
+   },
+   "desc": "Hits curse foes a little."
+  },
+  "lantern": {
+   "name": "Skull Lantern",
+   "bonus": {
+    "kill_heal": 1
+   },
+   "desc": "Heal 1 HP on every kill."
+  },
+  "censer": {
+   "name": "Glass Censer",
+   "bonus": {
+    "regen": 0.4
+   },
+   "desc": "Slowly soothes your wounds."
+  },
+  "trophy": {
+   "name": "War Trophy",
+   "bonus": {
+    "dmg_pct": 0.04
+   },
+   "desc": "+4% damage."
+  }
+ }
+}

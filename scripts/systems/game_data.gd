@@ -22,9 +22,6 @@ const RARITIES := [
 	{"name": "Legendary", "color": Color("ff9a30"), "weight": 3, "affixes": 3, "value": 85},
 ]
 
-## The four gear slots the hero has.
-const SLOTS := ["weapon", "helm", "armor", "trinket"]
-
 ## Weapon types. "range" is in arena pixels (the arena is 320x180), "mult" multiplies damage,
 ## "speed" is attacks per second before bonuses.
 const WEAPONS := {
@@ -36,19 +33,31 @@ const WEAPONS := {
 		"desc": "Shoots from a distance and backs away from danger."},
 	"staff": {"name": "Staff", "range": 70.0, "mult": 1.2, "speed": 0.75,
 		"desc": "Magic bolts that burst on impact."},
+	"dagger": {"name": "Twin Daggers", "range": 14.0, "mult": 0.55, "speed": 2.4,
+		"desc": "Very fast, light stabs. Made for the first strike."},
+	"mace": {"name": "Mace", "range": 16.0, "mult": 1.5, "speed": 0.85,
+		"desc": "Heavy, steady blows. A knight's weapon."},
 }
+
+## Weapons that fight up close (the others shoot).
+const MELEE := ["sword", "axe", "dagger", "mace"]
 
 ## Random bonuses ("affixes") an item can roll. %d is replaced by the number.
 ## "lo"/"hi" is the roll range. "scales" means the number grows with the stage.
+## "cap" is a soft cap (GUESS): the total of that affix across ALL your gear counts
+## in full up to the cap and at half value beyond it, so 40 worn items cannot snowball.
 const AFFIXES := {
-	"dmg_pct": {"text": "+%d%% Damage", "lo": 6, "hi": 14},
-	"speed_pct": {"text": "+%d%% Attack Speed", "lo": 6, "hi": 14},
+	"dmg_pct": {"text": "+%d%% Damage", "lo": 6, "hi": 14, "cap": 60},
+	"speed_pct": {"text": "+%d%% Attack Speed", "lo": 6, "hi": 14, "cap": 60},
 	"hp": {"text": "+%d Max HP", "lo": 10, "hi": 24, "scales": true},
 	"armor": {"text": "+%d Armor", "lo": 2, "hi": 5, "scales": true},
-	"crit": {"text": "+%d%% Crit Chance", "lo": 4, "hi": 9},
-	"crit_dmg": {"text": "+%d%% Crit Damage", "lo": 15, "hi": 35},
-	"lifesteal": {"text": "+%d%% Lifesteal", "lo": 2, "hi": 5},
-	"move_pct": {"text": "+%d%% Move Speed", "lo": 6, "hi": 12},
+	"crit": {"text": "+%d%% Crit Chance", "lo": 4, "hi": 9, "cap": 40},
+	"crit_dmg": {"text": "+%d%% Crit Damage", "lo": 15, "hi": 35, "cap": 150},
+	"lifesteal": {"text": "+%d%% Lifesteal", "lo": 2, "hi": 5, "cap": 12},
+	"move_pct": {"text": "+%d%% Move Speed", "lo": 6, "hi": 12, "cap": 40},
+	"dodge": {"text": "+%d%% Dodge", "lo": 3, "hi": 6, "cap": 25},
+	"regen": {"text": "+%d HP per 10 seconds", "lo": 3, "hi": 8},
+	"thorns": {"text": "+%d Thorns", "lo": 1, "hi": 3},
 }
 
 ## Unique legendary items. "power" is a special effect the battle code checks for.
@@ -62,10 +71,19 @@ const LEGENDARIES := {
 	"helm": [
 		{"name": "Crown of the Hollow King", "power": "kill_heal", "text": "Heal 3 HP on every kill."},
 	],
-	"armor": [
+	"offhand": [
+		{"name": "Aegis of Cinders", "type": "shield", "power": "thorns", "text": "Attackers take damage when they hit you."},
+	],
+	"cloak": [
+		{"name": "Shroud of the Ninth Dimming", "power": "kill_heal", "text": "Heal 3 HP on every kill."},
+	],
+	"amulet": [
+		{"name": "Sigil of the Sleeping God", "power": "crit_burst", "text": "Crits deal a fiery burst."},
+	],
+	"chest": [
 		{"name": "Warden's Bulwark", "power": "thorns", "text": "Attackers take damage when they hit you."},
 	],
-	"trinket": [
+	"charm": [
 		{"name": "Eye of the Gravewarden", "power": "crit_burst", "text": "Crits deal a fiery burst."},
 	],
 }
@@ -74,11 +92,6 @@ const LEGENDARIES := {
 const MATERIALS := ["Rusty", "Iron", "Steel", "Dark"]
 const MAGIC_WORDS := ["Keen", "Sturdy", "Swift", "Vital", "Cruel", "Warded"]
 const RARE_WORDS := ["Grave-bite", "Ash-song", "Night-cleaver", "Wolf-fang", "Bone-weaver", "Dusk-edge"]
-const BASE_NAMES := {
-	"helm": ["Cap", "Helm", "Horned Helm", "Crown"],
-	"armor": ["Jerkin", "Mail", "Plate", "Raiment"],
-	"trinket": ["Charm", "Ring", "Amulet", "Relic"],
-}
 
 # ---------------------------------------------------------------------------
 # SKILLS, EVOLUTIONS AND META TREE (loaded from data/*.json)
@@ -134,6 +147,25 @@ static func build_id() -> String:
 		if parsed is Dictionary:
 			return str(parsed.get("build", "dev"))
 	return "dev"
+
+
+## Gear kinds and where they sit on the paper doll (data/slots.json).
+static func slots() -> Dictionary:
+	return _load("slots")
+
+
+## How each kind of gear is generated (data/items.json).
+static func items() -> Dictionary:
+	return _load("items")
+
+
+## The nine classes and the seep meter numbers (data/classes.json).
+static func classes() -> Dictionary:
+	return _load("classes").classes
+
+
+static func seep_rules() -> Dictionary:
+	return _load("classes").seep
 
 
 ## Grindable skills (data/grind.json) and the hub (data/hub.json).
@@ -255,7 +287,7 @@ const EVENTS := [
 	 "text": "A knight in tattered armor slumps against the wall, clutching a wound. He eyes your pack.",
 	 "options": [
 		{"label": "Bind his wounds", "desc": "Lose 15% HP. +1 light. He gives you his armor.",
-		 "effect": {"hp_pct": -0.15, "dark": -1, "loot": ["armor", 1]}, "result": "He presses his own armor into your hands."},
+		 "effect": {"hp_pct": -0.15, "dark": -1, "loot": ["chest", 1]}, "result": "He presses his own armor into your hands."},
 		{"label": "Rob him", "desc": "Gain 45 gold and a weapon. +1 dark.",
 		 "effect": {"gold": 45, "dark": 1, "loot": ["weapon", 1]}, "result": "He does not resist. That is somehow worse."},
 		{"label": "Walk past", "desc": "Nothing happens.", "effect": {}, "result": "You leave him to his fate."},

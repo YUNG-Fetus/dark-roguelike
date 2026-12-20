@@ -11,13 +11,19 @@ const SAVE_PATH := "user://home.json"
 ## GUESS: how many items fit. Bigger numbers = less inventory juggling.
 const BAG_CAPACITY := 12
 const STASH_CAPACITY := 60
+## Rings, bracelets, necklaces and charms go into their own pouch so they never crowd the backpack.
+const JEWELRY_CAPACITY := 30
+## Bumped when the save layout changes. Older saves are upgraded when loaded (see load_save).
+const SAVE_VERSION := 2
 
 signal changed
 
 var started := false           # false until you pick a starting weapon
 var gold := 0
-var gear := {}                 # slot -> item you are wearing
+var class_id := "sellsword"    # your class this life (data/classes.json)
+var gear := {}                 # position ("helm", "ring_3") -> item you are wearing
 var bag: Array = []            # backpack: what you carry around
+var jewelry: Array = []        # jewelry pouch: rings, bracelets, necklaces, charms
 var stash: Array = []          # stored at home
 var grind_xp := {}             # grindable skill id -> xp
 var shop_stock: Array = []
@@ -31,12 +37,14 @@ func _ready() -> void:
 	load_save()
 
 
-## First launch: begin with a plain weapon of your choice and a little gold.
-func new_game(weapon_type: String) -> void:
+## Start a new life as a class: starting gear, a little gold, an empty home.
+func new_game(chosen_class: String) -> void:
 	started = true
+	class_id = chosen_class
 	gold = 30
 	gear = {}
 	bag = []
+	jewelry = []
 	stash = []
 	grind_xp = {}
 	shop_stock = []
@@ -44,11 +52,32 @@ func new_game(weapon_type: String) -> void:
 	danger_cleared = 0
 	best_stage = 0
 	expeditions = 0
-	var starter := ItemFactory.make_item("weapon", 0, 0, weapon_type)
-	starter.attack = 5
-	gear["weapon"] = starter
+	for entry in GameData.classes()[chosen_class].starter:
+		var item := make_starter_item(entry)
+		gear[Gear.target_position(gear, item)] = item
 	restock_shop()
 	save()
+
+
+## Build one starting item from a class "starter" entry in data/classes.json.
+func make_starter_item(entry: Dictionary) -> Dictionary:
+	var item := ItemFactory.make_item(entry.kind, 0, 0, entry.get("type", ""))
+	if entry.has("name"):
+		item.name = entry.name
+	if entry.kind == "weapon":
+		item.attack = 5
+	if entry.has("weight"):
+		item.weight = int(entry.weight)
+	var def: Dictionary = GameData.items().kinds[entry.kind]
+	if entry.get("robe", false):
+		item.robe = true
+		item.bonus = def.robe_bonus.duplicate()
+	elif entry.kind == "shirt":
+		item.robe = false
+		item.bonus = {}
+	if entry.has("affix"):
+		item.affixes = [{"key": entry.affix, "value": 8}]
+	return item
 
 
 # --- grindable skills ---------------------------------------------------------
@@ -143,57 +172,119 @@ func bag_free() -> int:
 	return BAG_CAPACITY - bag.size()
 
 
+func jewelry_free() -> int:
+	return JEWELRY_CAPACITY - jewelry.size()
+
+
 func stash_free() -> int:
 	return STASH_CAPACITY - stash.size()
 
 
-## Put on an item from the bag or stash. The old item goes where there is room.
-func equip(item: Dictionary) -> String:
-	var old = gear.get(item.slot)
-	var from_bag := bag.has(item)
+## The list this item is carried in: the pouch for jewelry, the backpack otherwise.
+func carry_list(item: Dictionary) -> Array:
+	return jewelry if Gear.is_jewelry(item) else bag
+
+
+func carry_free(item: Dictionary) -> int:
+	return jewelry_free() if Gear.is_jewelry(item) else bag_free()
+
+
+## Everything carried (backpack and pouch), not the stash.
+func carried() -> Array:
+	return bag + jewelry
+
+
+## Every item you own that is not worn.
+func everything() -> Array:
+	return bag + jewelry + stash
+
+
+## Put an item somewhere: carried if there is room (and "prefer_carry"), else the stash, else carried.
+## Returns false when there is no room at all.
+func stow(item: Dictionary, prefer_carry := true) -> bool:
+	if prefer_carry and carry_free(item) > 0:
+		carry_list(item).append(item)
+	elif stash_free() > 0:
+		stash.append(item)
+	elif carry_free(item) > 0:
+		carry_list(item).append(item)
+	else:
+		return false
+	return true
+
+
+func _remove(item: Dictionary) -> void:
 	bag.erase(item)
+	jewelry.erase(item)
 	stash.erase(item)
-	gear[item.slot] = item
-	if old != null:
-		if from_bag or stash_free() <= 0:
-			bag.append(old)
-		else:
-			stash.append(old)
+
+
+## Put on an item from the backpack, pouch or stash. "pos" is where to wear it
+## (leave empty to pick). The old item goes back where there is room. Returns an error or "".
+func equip(item: Dictionary, pos := "") -> String:
+	if pos == "" or Gear.kind_of(pos) != item.slot:
+		pos = Gear.target_position(gear, item)
+	var old = gear.get(pos)
+	var from_carry := bag.has(item) or jewelry.has(item)
+	_remove(item)
+	if old != null and not stow(old, from_carry):
+		stow(item, from_carry)
+		return "No room for the item you are replacing."
+	gear[pos] = item
 	changed.emit()
 	return ""
 
 
-## Take a worn item off. Returns an error message or "".
-func unequip(item: Dictionary) -> String:
-	if item.slot == "weapon":
+## Take a worn item off (by position). Returns an error message or "".
+func unequip(pos: String) -> String:
+	if not gear.has(pos):
+		return ""
+	if pos == "weapon":
 		return "You need a weapon to fight."
-	if bag_free() > 0:
-		bag.append(item)
-	elif stash_free() > 0:
-		stash.append(item)
-	else:
-		return "No room in the backpack or stash."
-	gear.erase(item.slot)
+	if not stow(gear[pos]):
+		return "No room in the backpack, pouch or stash."
+	gear.erase(pos)
 	changed.emit()
+	return ""
+
+
+## Which position an item is worn in, or "" if it is not worn.
+func worn_position(item: Dictionary) -> String:
+	for pos in gear:
+		if is_same(gear[pos], item):
+			return pos
 	return ""
 
 
 func move_to_stash(item: Dictionary) -> String:
 	if stash_free() <= 0:
 		return "The stash is full."
-	bag.erase(item)
+	_remove(item)
 	stash.append(item)
 	changed.emit()
 	return ""
 
 
 func move_to_bag(item: Dictionary) -> String:
-	if bag_free() <= 0:
-		return "Your backpack is full."
-	stash.erase(item)
-	bag.append(item)
+	if carry_free(item) <= 0:
+		return "Your pouch is full." if Gear.is_jewelry(item) else "Your backpack is full."
+	_remove(item)
+	carry_list(item).append(item)
 	changed.emit()
 	return ""
+
+
+## Sell / scrap, whichever this place calls it (the equipment screen uses the same names for the run).
+func dispose(item: Dictionary) -> void:
+	sell(item)
+
+
+func dispose_value(item: Dictionary) -> int:
+	return sell_price(item)
+
+
+func compare(item: Dictionary) -> Vector2i:
+	return Run.compare_in(gear, Run.stats, item)
 
 
 func sell_price(item: Dictionary) -> int:
@@ -202,23 +293,19 @@ func sell_price(item: Dictionary) -> int:
 
 func sell(item: Dictionary) -> void:
 	gold += sell_price(item)
-	bag.erase(item)
-	stash.erase(item)
+	_remove(item)
 	changed.emit()
 
 
 func buy(item: Dictionary) -> String:
 	if gold < item.price:
 		return "Not enough gold."
-	if bag_free() <= 0 and stash_free() <= 0:
+	if carry_free(item) <= 0 and stash_free() <= 0:
 		return "No room to carry it."
 	gold -= item.price
 	shop_stock.erase(item)
 	item.erase("price")
-	if bag_free() > 0:
-		bag.append(item)
-	else:
-		stash.append(item)
+	stow(item)
 	changed.emit()
 	return ""
 
@@ -252,11 +339,7 @@ func finish_expedition(won: bool, danger_index: int) -> Dictionary:
 		if not won and randf() < 0.5:
 			summary.lost.append(item)
 			continue
-		if bag_free() > 0:
-			bag.append(item)
-			summary.kept.append(item)
-		elif stash_free() > 0:
-			stash.append(item)
+		if stow(item):
 			summary.kept.append(item)
 		else:
 			var price := sell_price(item)    # nowhere to put it, so it is sold
@@ -283,7 +366,8 @@ func save() -> void:
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({
-			"started": started, "gold": gold, "gear": gear, "bag": bag, "stash": stash,
+			"version": SAVE_VERSION, "class_id": class_id,
+			"started": started, "gold": gold, "gear": gear, "bag": bag, "jewelry": jewelry, "stash": stash,
 			"grind_xp": grind_xp, "shop_stock": shop_stock, "meal": meal,
 			"danger_cleared": danger_cleared, "best_stage": best_stage, "expeditions": expeditions}))
 
@@ -292,18 +376,43 @@ func load_save() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if not data is Dictionary:
-		return
+	if data is Dictionary:
+		load_from(data)
+
+
+## Read a save dictionary. Old saves (version 1: four gear slots, no class, no
+## jewelry pouch) are upgraded here so nothing is lost:
+##   * old "armor" becomes "chest", old "trinket" becomes a "charm"
+##   * your class is guessed from your weapon (sword Sellsword, bow Strider, staff Ashwright, axe Reaver)
+##   * jewelry in the backpack moves to the new pouch
+func load_from(data: Dictionary) -> void:
 	started = data.get("started", false)
 	gold = int(data.get("gold", 0))
 	gear = {}
-	for slot in data.get("gear", {}):
-		gear[slot] = ItemFactory.normalize(data.gear[slot])
+	var valid := Gear.all_positions()
+	for key in data.get("gear", {}):
+		var item := ItemFactory.normalize(data.gear[key])
+		var pos: String = key
+		if not pos in valid:
+			pos = GameData.slots().old_gear_position.get(key, "")
+		if pos == "" or Gear.kind_of(pos) != item.slot or gear.has(pos):
+			pos = Gear.target_position(gear, item)
+		gear[pos] = item
 	bag = _items(data.get("bag", []))
+	jewelry = _items(data.get("jewelry", []))
 	stash = _items(data.get("stash", []))
+	for item in bag.duplicate():              # jewelry found in an old backpack
+		if Gear.is_jewelry(item):
+			bag.erase(item)
+			stow(item)
 	shop_stock = _items(data.get("shop_stock", []))
 	for item in shop_stock:
 		item.price = int(item.get("price", item.value * 3))
+	class_id = data.get("class_id", "")
+	if not GameData.classes().has(class_id):
+		var weapon_type: String = gear["weapon"].type if gear.has("weapon") else "sword"
+		class_id = {"sword": "sellsword", "bow": "strider", "staff": "ashwright", "axe": "reaver",
+			"dagger": "cutthroat", "mace": "oathsworn"}.get(weapon_type, "sellsword")
 	grind_xp = data.get("grind_xp", {})
 	meal = data.get("meal", "")
 	danger_cleared = int(data.get("danger_cleared", 0))
@@ -323,6 +432,7 @@ func reset() -> void:
 	started = false
 	gear = {}
 	bag = []
+	jewelry = []
 	stash = []
 	gold = 0
 	grind_xp = {}

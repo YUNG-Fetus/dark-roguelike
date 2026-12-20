@@ -58,6 +58,18 @@ var drops := 0
 var shake := 0.0
 var slowmo := 0.0             # seconds of slow motion left
 var slowmo_cooldown := 0.0
+
+# --- class features (see "CLASS FEATURES" below and data/classes.json) ---
+var cfx := {}                 # the class numbers that apply this fight: signature + Dream Gift
+var allies: Array = []        # the Strider's hound(s), the Bonewarden's risen
+var patches: Array = []       # the Bloomseer's flower patches
+var kills_fight := 0
+var layon_used := false       # Oathsworn: Lay on Hands works once per fight
+var pulse_cd := 0.0           # Oathsworn at high seep: holy pulse timer
+var forge_heat := 0.0         # Reaver at high seep: extra damage from kills
+var boon_dmg := 0.0           # Hexblade at high seep: the patron's boon for this fight
+var boon_speed := 0.0
+var boon_steal := 0.0
 var stagger_cooldown := 0.0
 var red_flash := 0.0
 var defeat_time := -1.0       # >= 0 while the defeat scene plays
@@ -102,7 +114,8 @@ func start(battle_kind: String) -> void:
 		queue.push_front({"type": "boss", "elite": true, "boss": true})
 
 	hero = {"pos": HERO_HOME, "cooldown": 0.0, "swing": 0.3, "facing": 1.0, "orbit": 0.0,
-		"nova": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO, "anim": 0.0, "moving": false}
+		"nova": 0.0, "riposte": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO, "anim": 0.0, "moving": false}
+	_class_start()
 	matchup = _calc_matchup()
 	if matchup >= OVERPOWERED:
 		_banner("They are no match for you", Color("e0a43a"))
@@ -190,6 +203,7 @@ func _simulate(dt: float, real_dt: float) -> void:
 		_hero_step(dt)
 		_shots_step(dt)
 		_skills_step(dt)
+		_class_step(dt)
 		_enemies_step(dt)
 		_deaths_step()
 		_check_win(real_dt)
@@ -228,7 +242,7 @@ func _spawn_enemy() -> void:
 	var is_boss: bool = o.get("boss", false)
 	var champion: bool = o.get("elite", false) and not is_boss
 	var danger: Dictionary = Home.danger(Run.danger_index)
-	var hp: float = d.hp * (1.0 + 0.22 * st) * (3.0 if champion else 1.0) * danger.enemy_hp
+	var hp: float = d.hp * (1.0 + 0.22 * st) * (3.0 if champion else 1.0) * danger.enemy_hp * Run.seep_enemy_hp()
 	# Enemies walk in from the right, top or bottom edge.
 	var pos := Vector2(ARENA.x + 8, randf() * ARENA.y)
 	match randi() % 3:
@@ -243,6 +257,7 @@ func _spawn_enemy() -> void:
 		"dmg_mult": (1.0 + 0.09 * st) * (1.3 if champion else 1.0) * danger.enemy_dmg,
 		"burn": 0.0, "chill": 0.0, "poison": 0.0, "curse": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
 		"phase": randf() * 6.0, "atk_t": 0.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
+		"fear": 0.0, "sneaked": false, "mutated": Run.seep_mode() == "high",
 	})
 
 
@@ -255,6 +270,7 @@ func _hero_step(dt: float) -> void:
 	if stats.regen > 0.0:
 		_heal(stats.regen * dt)
 	h.invuln -= dt
+	h.riposte = max(0.0, h.riposte - dt)
 	h.swing = lerp(float(h.swing), 0.3, min(1.0, dt * 10.0))
 	h.pos += h.knock * dt
 	h.knock = h.knock.lerp(Vector2.ZERO, min(1.0, dt * 6.0))
@@ -283,14 +299,14 @@ func _hero_step(dt: float) -> void:
 
 	h.cooldown -= dt
 	if not target.is_empty() and h.cooldown <= 0.0 and dist <= stats.range + target.radius + 3.0:
-		h.cooldown = stats.cooldown
+		h.cooldown = stats.cooldown / ((1.3 if _raging() else 1.0) * (1.0 + boon_speed))
 		h.swing = -1.3
 		_attack(target)
 
 
 func _attack(target: Dictionary) -> void:
 	var type: String = stats.weapon_type
-	if type == "sword" or type == "axe":
+	if type in GameData.MELEE:
 		var is_axe := type == "axe"
 		effects.append({"kind": "slash", "pos": hero.pos + Vector2(hero.facing * 8, -10),
 			"facing": hero.facing, "life": 0.12, "big": is_axe})
@@ -310,6 +326,12 @@ func _attack(target: Dictionary) -> void:
 			var angle: float = aim + (i - (stats.targets - 1) / 2.0) * 0.18
 			shots.append({"pos": hero.pos, "vel": Vector2.from_angle(angle) * (115.0 if is_staff else 155.0),
 				"life": 1.2, "angle": angle, "staff": is_staff, "hit": []})
+			# Ashwright at high seep: spells mutate into an odd extra copy with a random effect.
+			if cfx.get("spell_mutate", 0.0) > 0.0 and randf() < cfx.spell_mutate:
+				var odd: String = ["burn", "chill", "poison"].pick_random()
+				var odd_angle: float = angle + randf_range(-0.4, 0.4)
+				shots.append({"pos": hero.pos, "vel": Vector2.from_angle(odd_angle) * 110.0, "life": 1.2,
+					"angle": odd_angle, "staff": is_staff, "hit": [], "mut": odd})
 
 
 ## One hero hit on one enemy, with crits, burning, chilling and lifesteal.
@@ -325,8 +347,22 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		dmg *= 1.0 + stats.bane
 	if stats.berserk > 0.0:                             # Beast: rage as HP drops
 		dmg *= 1.0 + stats.berserk * (1.0 - clamp(Run.hp / stats.max_hp, 0.0, 1.0))
+	dmg *= 1.0 + boon_dmg + forge_heat                      # Hexblade boon, Reaver forge heat
+	var force_crit := false
+	if cfx.get("sneak", 0.0) > 0.0 and not e.sneaked:       # Cutthroat: Sneak Attack on the first hit
+		e.sneaked = true
+		dmg *= cfx.sneak
+		_float_text(e.pos + Vector2(0, -20), "SNEAK", Color("c890ff"))
+		if cfx.get("sneak_gap", 0.0) > 0.0:                 # high seep: step through the gap, a shadow strikes too
+			hero.pos = (e.pos + Vector2(-hero.facing * (e.radius + 6.0), 0)).clamp(Vector2(10, 28), Vector2(ARENA.x - 10, ARENA.y - 4))
+			effects.append({"kind": "ring", "pos": hero.pos, "radius": 12.0, "life": 0.25, "duration": 0.25, "color": Color("8a6ac0")})
+			_hurt(e, dmg * 0.5, Color("8a6ac0"))
+	if hero.riposte > 0.0:                                   # Sellsword: Riposte
+		force_crit = true
+		hero.riposte = 0.0
+		_float_text(e.pos + Vector2(0, -20), "RIPOSTE", Color("ffe060"))
 	var color := Color.WHITE
-	if randf() < stats.crit:
+	if force_crit or randf() < stats.crit:
 		dmg *= 1.0 + stats.crit_dmg
 		color = Color("ffe060")
 		if stats.crit_heal > 0.0:
@@ -334,7 +370,7 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 		if stats.powers.has("crit_burst"):
 			_burst(e.pos, dmg * 0.4)
 	_hurt(e, dmg, color)
-	Run.train("blade" if stats.weapon_type in ["sword", "axe"] else "volley", 1.0)
+	Run.train("blade" if stats.weapon_type in GameData.MELEE else "volley", 1.0)
 	if stats.burn > 0:
 		e.burn = 2.5
 	if stats.burn > 0:
@@ -354,8 +390,8 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 			Run.train("lightning", 1.5)
 			effects.append({"kind": "line", "pos": e.pos, "to": other.pos, "life": 0.12, "color": Color("ffe14a")})
 			_hurt(other, dmg * 0.5, Color("ffe14a"))
-	if stats.lifesteal > 0.0:
-		_heal(dmg * stats.lifesteal)
+	if stats.lifesteal + boon_steal > 0.0:
+		_heal(dmg * (stats.lifesteal + boon_steal))
 		Run.train("blood", 0.3)
 	if stats.opener > 0.0 and e.hp >= e.max_hp * 0.9:
 		Run.train("shadow", 1.0)
@@ -401,6 +437,13 @@ func _hit_hero(dmg: float, source := {}) -> void:
 	hero.invuln = 0.25
 	dmg *= 1.0 - stats.armor / (stats.armor + 45.0)
 	Run.hp -= dmg
+	if cfx.get("riposte", 0.0) > 0.0:
+		hero.riposte = cfx.riposte                  # Sellsword: the next blow is a riposte
+	if cfx.get("layon", 0.0) > 0.0 and not layon_used and Run.hp > 0.0 and Run.hp < stats.max_hp * 0.3:
+		layon_used = true                           # Oathsworn: Lay on Hands
+		_heal(stats.max_hp * cfx.layon)
+		_float_text(hero.pos + Vector2(0, -44), "LAY ON HANDS", Color("ffe27a"), 10)
+		effects.append({"kind": "ring", "pos": hero.pos, "radius": 20.0, "life": 0.4, "duration": 0.4, "color": Color("ffe27a")})
 	Run.train("ward", dmg * 0.4)
 	shake = max(shake, 0.1)
 	_spray(hero.pos + Vector2(0, -12), 6, 50.0, hero.pos.y)
@@ -412,7 +455,7 @@ func _hit_hero(dmg: float, source := {}) -> void:
 		return
 	# SCRIPTED MOMENT: stagger when a hit is heavy or the fight is lopsided.
 	var heavy: bool = dmg >= stats.max_hp * 0.12
-	if stagger_cooldown <= 0.0 and (heavy or (matchup <= OUTMATCHED and randf() < 0.35)):
+	if stagger_cooldown <= 0.0 and not _raging() and (heavy or (matchup <= OUTMATCHED and randf() < 0.35)):
 		_stagger(source)
 
 
@@ -447,6 +490,11 @@ func _shots_step(dt: float) -> void:
 			if e.pos.distance_to(s.pos) < e.radius + 3.0:
 				s.hit.append(e)
 				_strike(e)
+				if s.has("mut"):
+					match s.mut:
+						"burn": e.burn = 2.5
+						"chill": e.chill = 2.0
+						_: e.poison = 3.0
 				if s.staff:    # staff bolts splash
 					effects.append({"kind": "ring", "pos": s.pos, "radius": 16.0, "life": 0.2, "duration": 0.2, "color": Color("b080ff")})
 					for other in enemies:
@@ -523,10 +571,13 @@ func _enemies_step(dt: float) -> void:
 		var to_hero: Vector2 = hero.pos - e.pos
 		var dist := to_hero.length()
 		var dir := to_hero.normalized()
+		if e.fear > 0.0:                      # frightened by a spectral hound: run away
+			e.fear -= dt
+			dir = -dir
 		if e.type == "bat":   # bats flutter
 			dir += Vector2(cos(e.phase), sin(e.phase * 1.3)) * 0.5
 		var shoot_range: float = d.get("shoot_range", 0.0)
-		if shoot_range > 0.0:
+		if shoot_range > 0.0 and e.entered:      # (until they walk into the arena they just advance, so none can hide outside it)
 			if dist < shoot_range * 0.55:
 				dir = -dir          # too close, back off
 			elif dist < shoot_range * 0.9:
@@ -616,6 +667,7 @@ func _kill(e: Dictionary) -> void:
 				o.poison = 3.5
 	if stats.spread > 0.0 and e.burn > 0.0:          # Wildfire: burning foes explode
 		_burst(e.pos, stats.attack * (1.0 + stats.dmg_pct) * 3.0 * stats.spread)
+	_class_on_kill(e)
 	if randf() < stats.kill_heal_chance:
 		_heal(4.0)
 		_float_text(hero.pos + Vector2(0, -30), "+4", Color("6fe07f"))
@@ -851,6 +903,8 @@ func _draw() -> void:
 		draw_rect(Rect2(d.pos, d.size), d.color)
 
 	# Draw things lower on screen last so they overlap correctly ("y-sort").
+	for pt in patches:
+		_draw_patch(pt)
 	var drawables := []
 	for c in corpses:
 		drawables.append([c.pos.y - (1000 if c.angle != 0.0 else 0), _draw_corpse.bind(c)])
@@ -858,6 +912,8 @@ func _draw() -> void:
 		drawables.append([h.pos.y - (1000 if h.height <= 0.0 else 0), _draw_head.bind(h)])
 	for e in enemies:
 		drawables.append([e.pos.y, _draw_enemy.bind(e)])
+	for a in allies:
+		drawables.append([a.pos.y, _draw_ally.bind(a)])
 	drawables.append([hero.pos.y, _draw_hero])
 	drawables.sort_custom(func(a, b): return a[0] < b[0])
 	for d in drawables:
@@ -867,7 +923,8 @@ func _draw() -> void:
 	for s in shots:
 		draw_set_transform(s.pos + Vector2(0, -8), s.angle)
 		if s.staff:
-			draw_rect(Rect2(-3, -3, 6, 6), Color("b080ff"))
+			var odd_colors := {"burn": Color("ff8a3a"), "chill": Color("8fd8ff"), "poison": Color("8ae04a")}
+			draw_rect(Rect2(-3, -3, 6, 6), odd_colors.get(s.get("mut", ""), Color("b080ff")))
 			draw_rect(Rect2(-1, -1, 2, 2), Color.WHITE)
 		else:
 			draw_rect(Rect2(-5, -0.5, 8, 1), Color("8a6a3a"))
@@ -921,6 +978,8 @@ func _draw_enemy(e: Dictionary) -> void:
 		tint = Color(0.6, 1, 0.55)
 	elif e.curse > 0.0:
 		tint = Color(0.9, 0.6, 1)
+	elif e.mutated:            # high seep: the dream has warped this one
+		tint = Color(1.0, 0.72, 1.0)
 	var flip := -1.0 if e.pos.x > hero.pos.x else 1.0
 	draw_set_transform((e.pos + recoil + lunge).round() + Vector2(0, bob), sway, Vector2(scale * flip, scale))
 	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)
@@ -1010,10 +1069,14 @@ func _draw_overlay() -> void:
 	o.draw_string(font, Vector2(24, 32), "%d / %d" % [ceili(max(Run.hp, 0.0)), roundi(stats.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("e8dcc8"))
 	o.draw_rect(Rect2(16, 40, 244, 10), Color.BLACK)
 	o.draw_rect(Rect2(18, 42, 240.0 * Run.xp / Run.xp_to_next, 6), Color("2f9d4c"))
+	# Seep: the dream seeping into the crypt. The class Dream Gift changes below 33 and above 67.
+	o.draw_rect(Rect2(16, 54, 244, 8), Color.BLACK)
+	o.draw_rect(Rect2(18, 56, 240.0 * Run.seep / 100.0, 4), Color("a05ad0") if Run.seep_mode() != "high" else Color("e04ab0"))
+	o.draw_string(font, Vector2(268, 62), "SEEP %d (%s)" % [roundi(Run.seep), Run.seep_mode()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("c8a0e8"))
 	var level_text := "LV %d" % Run.level
 	if Run.pending_level_ups > 0:
 		level_text += "   (+%d skill picks after battle)" % Run.pending_level_ups
-	o.draw_string(font, Vector2(16, 70), level_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("e8dcc8"))
+	o.draw_string(font, Vector2(16, 82), level_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("e8dcc8"))
 
 	var right := "BOSS" if kind == "boss" else "STAGE %d / %d" % [Run.stage + 1, GameData.STAGE_COUNT]
 	right += "    FOES %d    LOOT %d" % [queue.size() + enemies.size(), drops]
@@ -1031,6 +1094,135 @@ func _draw_overlay() -> void:
 		c.a = min(1.0, banner_life * 2.0)
 		o.draw_string_outline(font, Vector2(0, 160), banner_text, HORIZONTAL_ALIGNMENT_CENTER, 960, 36, 8, Color(0, 0, 0, c.a))
 		o.draw_string(font, Vector2(0, 160), banner_text, HORIZONTAL_ALIGNMENT_CENTER, 960, 36, c)
+
+
+# ===========================================================================
+# CLASS FEATURES
+# ===========================================================================
+## Every class has a signature ability that is always on, and a Dream Gift that
+## changes with the seep meter (low under 33, high over 67). The numbers come
+## from data/classes.json (see Run.class_effects) and arrive here as "cfx":
+##   riposte  Sellsword       layon / pulse   Oathsworn      hound*   Strider
+##   sneak*   Cutthroat       raise_*, ghost  Bonewarden     bloom, garden  Bloomseer
+##   rage_hp, forge  Reaver   boon  Hexblade (hex itself is a normal stat)   spell_*  Ashwright
+
+func _class_start() -> void:
+	cfx = Run.stats.cfx
+	if cfx.get("hound", 0.0) > 0.0:
+		_add_ally("hound", hero.pos + Vector2(-10, 4), INF)
+		if cfx.get("hound_spectral", 0.0) > 0.0 and Run.seep >= 100.0:   # at full seep a second hound appears
+			_add_ally("hound", hero.pos + Vector2(-14, -6), INF)
+	if cfx.get("boon", 0.0) > 0.0:                    # Hexblade: the patron speaks, a random boon each fight
+		match randi() % 3:
+			0:
+				boon_dmg = 0.25
+				_banner("The patron speaks: +25% damage", Color("e0a43a"))
+			1:
+				boon_speed = 0.20
+				_banner("The patron speaks: +20% attack speed", Color("e0a43a"))
+			_:
+				boon_steal = 0.08
+				_banner("The patron speaks: +8% lifesteal", Color("e0a43a"))
+
+
+func _raging() -> bool:
+	return cfx.get("rage_hp", 0.0) > 0.0 and Run.hp < stats.max_hp * cfx.rage_hp
+
+
+func _add_ally(kind_name: String, pos: Vector2, life: float) -> void:
+	var ghost: bool = cfx.get("ghost", 0.0) > 0.0 and kind_name == "skeleton"
+	allies.append({"kind": kind_name, "pos": pos, "life": life, "cd": 0.0, "ghost": ghost, "anim": randf() * 6.0})
+
+
+func _class_on_kill(e: Dictionary) -> void:
+	kills_fight += 1
+	if cfx.get("forge", 0.0) > 0.0:                   # Reaver at high seep: forge heat
+		forge_heat = min(0.30, forge_heat + 0.02)
+	var every := int(cfx.get("raise_every", 0.0))
+	if every > 0 and kills_fight % every == 0:        # Bonewarden: a skeleton rises
+		_add_ally("skeleton", e.pos, cfx.get("raise_life", 8.0))
+		_sparks(e.pos + Vector2(0, -4), Color("b8c8ff"), 6, 25.0)
+	if cfx.get("bloom", 0.0) > 0.0 and patches.size() < 14:   # Bloomseer: a flower patch
+		var garden: bool = cfx.get("garden", 0.0) > 0.0
+		patches.append({"pos": e.pos, "life": 7.0 if garden else 5.0, "radius": 26.0 if garden else 13.0, "garden": garden})
+
+
+func _class_step(dt: float) -> void:
+	# Oathsworn at high seep: a holy pulse that burns off 30 seep.
+	if cfx.get("pulse", 0.0) > 0.0:
+		pulse_cd -= dt
+		if pulse_cd <= 0.0 and Run.seep_mode() == "high":
+			pulse_cd = 3.0
+			effects.append({"kind": "ring", "pos": hero.pos, "radius": 55.0, "life": 0.5, "duration": 0.5, "color": Color("ffe27a")})
+			for e in enemies:
+				if e.pos.distance_to(hero.pos) < 55.0:
+					_hurt(e, stats.attack * 2.0 * (1.0 + stats.dmg_pct), Color("ffe27a"))
+			Run.change_seep(-30.0)
+			stats = Run.stats
+			cfx = stats.cfx
+			_float_text(hero.pos + Vector2(0, -44), "THE DREAM BURNS", Color("ffe27a"), 10)
+	# Allies: hounds and the risen fight the nearest foe.
+	for a in allies:
+		a.life -= dt
+		a.cd -= dt
+		a.anim += dt * 8.0
+		var t := _nearest(a.pos)
+		var goal: Vector2 = hero.pos + Vector2(-12, 4)
+		if not t.is_empty():
+			goal = t.pos
+		var to_goal: Vector2 = goal - a.pos
+		var speed := 60.0 if a.kind == "hound" else 26.0
+		if to_goal.length() > 7.0:
+			a.pos += to_goal.normalized() * speed * dt
+		if not t.is_empty() and a.cd <= 0.0 and a.pos.distance_to(t.pos) < t.radius + 9.0:
+			a.cd = 0.8 if a.kind == "hound" else 1.0
+			var dmg: float = stats.attack * (0.5 if a.kind == "hound" else 0.7) * (1.0 + stats.dmg_pct) * (1.0 + cfx.get("hound_bite", 0.0))
+			if a.kind == "hound" and cfx.get("hound_spectral", 0.0) > 0.0:   # spectral: bites everything nearby and frightens it
+				for o in enemies:
+					if o.pos.distance_to(a.pos) < 16.0:
+						_hurt(o, dmg * 1.2, Color("b8c8ff"))
+						o.fear = 1.5
+			else:
+				_hurt(t, dmg * (1.3 if a.ghost else 1.0), Color("d8c8a0"))
+	allies = allies.filter(func(a): return a.life > 0.0)
+	# Bloomseer: flower patches slow foes and heal you; thorned gardens also hurt foes.
+	for pt in patches:
+		pt.life -= dt
+		for e in enemies:
+			if e.pos.distance_to(pt.pos) < pt.radius + e.radius * 0.5:
+				e.chill = max(e.chill, 0.3)
+				if pt.garden:
+					e.hp -= stats.attack * 0.5 * dt
+		if hero.pos.distance_to(pt.pos) < pt.radius:
+			_heal(stats.max_hp * (0.025 if pt.garden else 0.012) * dt)
+	patches = patches.filter(func(pt): return pt.life > 0.0)
+
+
+func _draw_ally(a: Dictionary) -> void:
+	var bob := sin(a.anim) * 0.8
+	var alpha := 0.6 if a.ghost or cfx.get("hound_spectral", 0.0) > 0.0 and a.kind == "hound" else 1.0
+	draw_rect(Rect2(a.pos + Vector2(-4, 0), Vector2(8, 2)), Color(0, 0, 0, 0.35))
+	if a.kind == "hound":
+		var c := Color(0.62, 0.7, 0.95, alpha) if alpha < 1.0 else Color("8a6a4a")
+		var f := 1.0 if hero.pos.x >= a.pos.x else -1.0
+		draw_rect(Rect2(a.pos + Vector2(-5, -6 + bob), Vector2(10, 4)), c)           # body
+		draw_rect(Rect2(a.pos + Vector2(4 * f - (1 if f < 0 else 0), -8 + bob), Vector2(3, 3)), c)   # head
+		draw_rect(Rect2(a.pos + Vector2(-4, -3), Vector2(2, 3)), c)                   # legs
+		draw_rect(Rect2(a.pos + Vector2(2, -3), Vector2(2, 3)), c)
+		draw_rect(Rect2(a.pos + Vector2(-6 * f - (1 if f > 0 else 0), -8 + bob), Vector2(2, 2)), c)  # tail
+	else:
+		var tex := PixelArt.enemy("skeleton")
+		var tint := Color(0.7, 0.8, 1.0, 0.65) if a.ghost else Color(0.85, 0.95, 1.0)
+		draw_texture_rect(tex, Rect2(a.pos + Vector2(-5, -17 + bob), Vector2(10, 11) * 1.4), false, tint)
+
+
+func _draw_patch(pt: Dictionary) -> void:
+	var fade: float = clamp(pt.life, 0.0, 1.0)
+	var col := Color(0.35, 0.8, 0.4, 0.22 * fade) if not pt.garden else Color(0.7, 0.35, 0.8, 0.25 * fade)
+	draw_circle(pt.pos, pt.radius, col)
+	for i in (7 if pt.garden else 3):
+		var p: Vector2 = pt.pos + Vector2.from_angle(i * 2.4 + pt.pos.x) * pt.radius * 0.6
+		draw_rect(Rect2(p, Vector2(2, 2)), Color("e8a0d8") if pt.garden else Color("f0e070"))
 
 
 # ===========================================================================
