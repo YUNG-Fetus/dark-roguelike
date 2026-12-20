@@ -15,15 +15,23 @@ func _ready() -> void:
 	var wins := 0
 	var stage_counts := {}
 	var levels := 0
+	var per_class := {}
 	for r in runs:
 		Meta.reset()
-		Home.new_game(["sword", "axe", "bow", "staff"][r % 4])
+		var ids := GameData.classes().keys()
+		var class_id: String = OS.get_environment("BALANCE_CLASS") if OS.get_environment("BALANCE_CLASS") != "" else ids[r % ids.size()]
+		Home.new_game(class_id)
+		Run.clear_run()
 		Home.danger_cleared = 2
 		var result := await _play(danger)
+		result["class"] = class_id
+		per_class[class_id] = per_class.get(class_id, []) + [1 if result.won else 0]
 		wins += 1 if result.won else 0
 		stage_counts[result.stage] = stage_counts.get(result.stage, 0) + 1
 		levels += result.level
 	print("BALANCE danger=%d runs=%d wins=%d (%.0f%%) avg level %.1f  died-at-stage %s" % [danger, runs, wins, 100.0 * wins / runs, float(levels) / runs, str(stage_counts)])
+	for id in per_class:
+		print("   ", id, ": ", per_class[id].reduce(func(a, b): return a + b, 0), " of ", per_class[id].size(), " won")
 	get_tree().quit()
 
 func _play(danger: int) -> Dictionary:

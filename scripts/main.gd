@@ -27,6 +27,7 @@ var level_callback: Callable
 var evo_choices: Array = []     # evolution cards currently on screen
 var evo_tier := 1
 var hub: HubScreens            # the home map and its places (scripts/hub_screens.gd)
+var gear_screen: EquipmentScreen   # the paper doll used during an expedition (scripts/equipment_screen.gd)
 var in_expedition := false
 var side_box: PanelContainer        # the hero panel on the left
 var primary: Button                 # the main "go on" button of this screen (Space or Enter presses it)
@@ -37,6 +38,7 @@ func _ready() -> void:
 	theme = _make_theme()
 	_build_layout()
 	hub = HubScreens.new(self)
+	gear_screen = EquipmentScreen.new(self, Run)
 	show_start()
 
 
@@ -82,21 +84,30 @@ func _build_layout() -> void:
 # SCREENS
 # ===========================================================================
 
-## First screen. New characters pick a starting weapon; otherwise go home.
+## First screen. A new life starts by picking a class; otherwise go home.
 func show_start() -> void:
 	if Home.started:
 		hub.show_hub()
 		return
 	_clear()
-	_title("Crypt of Embers")
-	_text("A dark crypt lies beneath the village of Embervale. Gear up, descend, and come home with what you can carry.")
-	_heading("Choose a starting weapon")
+	_title("The Ninth Dimming")
+	_text("A dark crypt lies beneath the village of Embervale, and the sleeping god dreams through its stones. Gear up, descend, and come home with what you can carry.")
+	_heading("Choose your class for this life")
+	_text("Each class plays differently and starts with its own gear. Its Dream Gift changes with the seep (how far the dream has bled into the crypt): one way when the seep is low, another when it is high.", DIM)
 	var row := _row()
-	for type in GameData.WEAPONS:
-		var w: Dictionary = GameData.WEAPONS[type]
-		_card(row, w.name, w.desc, TEXT, func():
-			Home.new_game(type)
-			hub.show_hub())
+	for id in GameData.classes():
+		var c: Dictionary = GameData.classes()[id]
+		var w: Dictionary = GameData.WEAPONS[c.weapon]
+		var tags: Array = c.home_tags.map(func(t): return GameData.tags()[t])
+		var text := "[b][color=#e0a43a]%s[/color][/b]  [color=#8a8070]%s[/color]\n%s\n\n" % [c.name, c.dnd, c.desc]
+		text += "[color=#e8dcc8][b]%s:[/b] %s[/color]\n\n" % [c.signature_name, c.signature_text]
+		text += "[color=#c8a0e8][b]%s[/b][/color]\n[color=#8fd8ff]Low seep:[/color] %s\n[color=#ff8ad0]High seep:[/color] %s\n\n" % [c.gift_name, c.low_text, c.high_text]
+		text += "[color=#8a8070]Starts with: %s. Favours: %s.[/color]" % [w.name, ", ".join(tags)]
+		var card := _rich_card(row, text, TEXT, func():
+			Home.new_game(id)
+			Run.clear_run()
+			hub.show_hub(), Vector2(205, 400))
+		card.tooltip_text = c.name
 	_text("Build: %s" % GameData.build_id(), DIM)
 
 
@@ -128,6 +139,8 @@ func show_map() -> void:
 	for node_kind in map_choices:
 		var n: Dictionary = GameData.NODES[node_kind]
 		_card(row, n.name, n.desc, n.color, enter_node.bind(node_kind))
+	_text("Seep %d / 100 (%s). It rises as you go deeper; resting at a campfire lowers it. High seep: tougher foes, more xp and better loot." % [roundi(Run.seep), Run.seep_mode()], Color("c8a0e8"))
+	_button(content, "Equipment", show_gear.bind(show_map))
 
 
 func _progress_track() -> String:
@@ -151,7 +164,7 @@ func enter_node(node_kind: String) -> void:
 		"camp":
 			show_camp()
 		"merchant":
-			shop_items = [ItemFactory.make_item("weapon", 1, Run.item_stage()), ItemFactory.make_item("armor", 1, Run.item_stage()),
+			shop_items = [ItemFactory.make_item("weapon", 1, Run.item_stage()), ItemFactory.make_item("chest", 1, Run.item_stage()),
 				ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()), ItemFactory.roll_item(Run.item_stage(), 2.5 + Run.loot_luck())]
 			for item in shop_items:
 				item.price = roundi(item.value * 3.2)
@@ -181,7 +194,7 @@ func _on_battle_finished(won: bool, kind: String) -> void:
 	if not won:
 		show_end(false)
 		return
-	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct") + Home.grind_effects().get("gold_pct", 0.0)) * Home.danger(Run.danger_index).gold)
+	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct") + Home.grind_effects().get("gold_pct", 0.0) + Run.stats.cfx.get("gold_pct", 0.0)) * Home.danger(Run.danger_index).gold)
 	Run.gold += reward
 	Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.35)
 	var msg := "Victory. +%d gold, %d item%s dropped. You recover some HP." % [reward, dropped, "" if dropped == 1 else "s"]
@@ -338,11 +351,21 @@ func show_spoils(message: String, is_boss := false) -> void:
 			if item.rarity == 0:
 				Run.scrap(item)
 		show_spoils(message, is_boss))
+	_button(quick, "Equipment", show_gear.bind(show_spoils.bind(message, is_boss)))
 	_text("Unused loot stays in your backpack. Scrap what you do not need for gold.   Space continues.", DIM)
 	if is_boss:
 		primary = _button(content, "Finish the run", show_end.bind(true))
 	else:
 		primary = _button(content, "Continue", next_stage)
+
+
+## The paper doll during an expedition. "back" is what to show when you are done.
+func show_gear(back: Callable) -> void:
+	_clear()
+	_title("Equipment")
+	gear_screen.redraw = show_gear.bind(back)
+	gear_screen.build()
+	primary = _button(content, "Back", back)
 
 
 ## A row of item cards with Equip / Scrap buttons. "refresh" redraws the screen.
@@ -359,6 +382,7 @@ func _loot_section(heading: String, items: Array, refresh: Callable) -> void:
 
 func next_stage() -> void:
 	Run.stage += 1
+	Run.change_seep(GameData.seep_rules().per_stage)      # the deeper you go, the more the dream seeps in
 	if Run.stage >= GameData.STAGE_COUNT:
 		show_end(true)
 	else:
@@ -383,7 +407,7 @@ func _choose_event_option(option: Dictionary) -> void:
 		_clear()
 		_title("Aftermath")
 		_text(option.result)
-		_text("Your oath: %s" % Run.oath_name(), GOLD)
+		_text("Your oath: %s    Seep: %d" % [Run.oath_name(), roundi(Run.seep)], GOLD)
 		primary = _button(content, "Continue", next_stage)
 	else:
 		show_spoils(option.result)
@@ -394,12 +418,16 @@ func show_camp() -> void:
 	_title("Campfire")
 	_text("The flames are warm. What do you do with the night?")
 	var row := _row()
-	_card(row, "Rest", "Heal 45% of your max HP.", Color("d9732b"), func():
-		Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.45); next_stage())
+	_card(row, "Rest", "Heal 45%% of your max HP. The seep falls by %d." % -int(GameData.seep_rules().rest), Color("d9732b"), func():
+		Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.45)
+		Run.change_seep(GameData.seep_rules().rest)
+		next_stage())
 	_card(row, "Sharpen", "+8% damage for the rest of the run.", Color("d9732b"), func():
 		Run.sharpen += 1; Run.refresh(); next_stage())
-	_card(row, "Meditate", "Gain a free skill pick.", Color("d9732b"), func():
-		Run.pending_level_ups += 1; next_stage())
+	_card(row, "Meditate", "Gain a free skill pick. The seep rises by %d." % int(GameData.seep_rules().meditate), Color("d9732b"), func():
+		Run.pending_level_ups += 1
+		Run.change_seep(GameData.seep_rules().meditate)
+		next_stage())
 
 
 func show_merchant() -> void:
@@ -514,7 +542,7 @@ func _refresh_side() -> void:
 	pic.custom_minimum_size = Vector2(230, 170)
 	pic.draw.connect(func(): PixelArt.draw_hero(pic, Vector2(115, 160), 6.0, 1.0, 0.3))
 	side_panel.add_child(pic)
-	_add_label(side_panel, Run.oath_name(), 16, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add_label(side_panel, "%s  (%s)" % [Run.class_def().name, Run.oath_name()], 16, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var info := RichTextLabel.new()
 	info.bbcode_enabled = true
 	info.fit_content = true
@@ -526,12 +554,21 @@ func _refresh_side() -> void:
 	else:
 		t = "Gold [color=#e0a43a]%d[/color]\n" % Home.gold
 	t += "HP %d / %d\nDamage/s %.1f    Armor %d    Crit %d%%\n\n" % [ceili(Run.hp), roundi(s.max_hp), s.dps, s.armor, roundi(s.crit * 100)]
-	for slot in GameData.SLOTS:
-		if Run.gear.has(slot):
-			var item: Dictionary = Run.gear[slot]
-			t += "[color=#%s]%s[/color]\n" % [ItemFactory.rarity_color(item).to_html(false), item.name]
+	if in_expedition:    # the dream seeping in: the class Dream Gift depends on it
+		var mode := Run.seep_mode()
+		var def := Run.class_def()
+		t += "[color=#c8a0e8]Seep %d / 100 (%s)[/color]\n" % [roundi(Run.seep), mode]
+		t += "[color=#8a8070]%s: %s[/color]\n" % [def.gift_name, def.low_text if mode == "low" else (def.high_text if mode == "high" else "Between low and high: only your signature, %s, is active." % def.signature_name)]
+	for pos in ["weapon", "offhand"]:
+		if Run.gear.has(pos):
+			var item: Dictionary = Run.gear[pos]
+			t += "[color=#%s]%s[/color]\n" % [ItemFactory.rarity_color(item).to_html(false), ItemFactory.display_name(item)]
 		else:
-			t += "[color=#555]Empty %s[/color]\n" % slot
+			t += "[color=#555]Empty %s[/color]\n" % pos
+	t += "Wearing %d of %d slots" % [Run.gear.size(), Gear.all_positions().size()]
+	if s.weight_class >= 0:
+		t += ", %s armor" % GameData.slots().weight_names[s.weight_class].to_lower()
+	t += "\n"
 	var skill_names := []
 	for id in Run.evolutions:
 		skill_names.append("[color=#ff9a30]%s[/color]" % GameData.evolutions()[id].name)
@@ -542,7 +579,7 @@ func _refresh_side() -> void:
 	for entry in Run.tag_summary():
 		tag_bits.append("[color=#%s]%s %d[/color]" % [GameData.tag_color(entry[0]).to_html(false), GameData.tags()[entry[0]], entry[1]])
 	t += "\nTags: " + (", ".join(tag_bits) if not tag_bits.is_empty() else "none")
-	t += "\nBackpack: %d" % (Run.backpack.size() if in_expedition else Home.bag.size())
+	t += "\nCarrying: %d" % (Run.backpack.size() if in_expedition else Home.bag.size() + Home.jewelry.size())
 	info.text = t
 	side_panel.add_child(info)
 
@@ -659,15 +696,14 @@ func _item_card(parent: Node, item: Dictionary) -> VBoxContainer:
 	label.fit_content = true
 	label.scroll_active = false
 	label.add_theme_font_size_override("normal_font_size", 13)
-	var kind: String = GameData.WEAPONS[item.type].name if item.slot == "weapon" else item.slot.capitalize()
-	var t := "[color=#%s][b]%s[/b][/color]\n[color=#8a8070]%s %s[/color]\n" % [color.to_html(false), ItemFactory.display_name(item), GameData.RARITIES[item.rarity].name, kind]
+	var t := "[color=#%s][b]%s[/b][/color]\n[color=#8a8070]%s %s[/color]\n" % [color.to_html(false), ItemFactory.display_name(item), GameData.RARITIES[item.rarity].name, ItemFactory.kind_label(item)]
 	for line in ItemFactory.describe(item):
 		t += "- %s\n" % line
 	if item.power_text != "":
 		t += "[color=#ff9a30]%s[/color]\n" % item.power_text
 	var diff := Run.compare(item)
 	t += "Damage %s   Toughness %s" % [_signed(diff.x), _signed(diff.y)]
-	var worn = Run.gear.get(item.slot)
+	var worn = Run.gear.get(Gear.target_position(Run.gear, item))
 	if worn != null and not is_same(worn, item):
 		t += "\n[color=#8a8070]Replaces %s:[/color]" % ItemFactory.display_name(worn)
 		for stat in [["attack", "Attack"], ["armor", "Armor"], ["hp", "HP"]]:

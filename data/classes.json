@@ -1,0 +1,416 @@
+{
+ "_note": "The nine classes. 'signature' is always on. 'low' (seep under 33) and 'high' (seep over 67) are the Dream Gift and are ADDED to the signature numbers. 'trained' = heaviest armor weight (0 light, 1 medium, 2 heavy) with no penalty. home_tags: skills with these tags are offered twice as often. All nine are open now; faction unlocks come later (guess).",
+ "seep": {
+  "start": 10,
+  "low_below": 33,
+  "high_above": 67,
+  "per_stage": 10,
+  "rest": -25,
+  "meditate": 10,
+  "event_dark": 12,
+  "event_light": -12,
+  "enemy_hp": 0.3,
+  "xp": 0.35,
+  "loot_luck": 0.8
+ },
+ "classes": {
+  "sellsword": {
+   "name": "Sellsword",
+   "dnd": "Fighter",
+   "weapon": "sword",
+   "home_tags": [
+    "blade",
+    "ward",
+    "swift"
+   ],
+   "trained": 2,
+   "desc": "A hired blade behind a shield. Takes hits, then punishes them.",
+   "signature_name": "Riposte",
+   "signature_text": "After you are hit, your next blow within 2 seconds is a guaranteed crit.",
+   "gift_name": "Clear Head",
+   "low_text": "The riposte window doubles and you gain +3 armor.",
+   "high_text": "Nothing special. A grounded fighter who rests at camps to stay sober.",
+   "signature": {
+    "riposte": 2.0
+   },
+   "low": {
+    "riposte": 2.0,
+    "armor": 3
+   },
+   "high": {},
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "sword"
+    },
+    {
+     "kind": "offhand",
+     "type": "shield"
+    },
+    {
+     "kind": "chest",
+     "name": "Padded Jerkin",
+     "weight": 1
+    },
+    {
+     "kind": "boots",
+     "name": "Worn Boots",
+     "weight": 1
+    }
+   ]
+  },
+  "strider": {
+   "name": "Strider",
+   "dnd": "Ranger",
+   "weapon": "bow",
+   "home_tags": [
+    "volley",
+    "beast",
+    "poison"
+   ],
+   "trained": 1,
+   "desc": "A hunter of the old roads who fights from range, with a war hound at her side.",
+   "signature_name": "Hound",
+   "signature_text": "A war dog fights beside you and bites the nearest foe.",
+   "gift_name": "Hound of the Dream",
+   "low_text": "The hound is solid and loyal: it bites harder.",
+   "high_text": "The hound turns spectral: it passes through foes, its bites frighten them, and at 100 seep a second hound appears.",
+   "signature": {
+    "hound": 1
+   },
+   "low": {
+    "hound_bite": 0.35
+   },
+   "high": {
+    "hound_spectral": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "bow"
+    },
+    {
+     "kind": "offhand",
+     "type": "quiver"
+    },
+    {
+     "kind": "hood",
+     "name": "Roadworn Hood"
+    },
+    {
+     "kind": "trousers",
+     "name": "Hunter's Hose"
+    }
+   ]
+  },
+  "ashwright": {
+   "name": "Ashwright",
+   "dnd": "Wizard",
+   "weapon": "staff",
+   "home_tags": [
+    "fire",
+    "frost",
+    "lightning"
+   ],
+   "trained": 0,
+   "desc": "A scholar of ash and ember. Fragile, but sees more options than anyone.",
+   "signature_name": "Spellbook",
+   "signature_text": "You see one extra card on every level-up.",
+   "gift_name": "Lucid Casting",
+   "low_text": "Spells are steady and cheap: +10% attack speed.",
+   "high_text": "Spells mutate: some shots split into extra copies with odd colours and a random extra effect.",
+   "signature": {
+    "spell_cards": 1
+   },
+   "low": {
+    "attack_speed": 0.1
+   },
+   "high": {
+    "spell_mutate": 0.3
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "staff"
+    },
+    {
+     "kind": "offhand",
+     "type": "spellbook"
+    },
+    {
+     "kind": "shirt",
+     "name": "Ash-grey Robe",
+     "robe": true
+    },
+    {
+     "kind": "hood",
+     "name": "Scholar's Cowl"
+    }
+   ]
+  },
+  "cutthroat": {
+   "name": "Cutthroat",
+   "dnd": "Rogue",
+   "weapon": "dagger",
+   "home_tags": [
+    "shadow",
+    "poison",
+    "swift"
+   ],
+   "trained": 0,
+   "desc": "Twin daggers, a poison vial and no sense of honour.",
+   "signature_name": "Sneak Attack",
+   "signature_text": "Triple damage on the first hit against any foe.",
+   "gift_name": "Sleepwalker",
+   "low_text": "Plain Sneak Attack.",
+   "high_text": "You strike from the gap: a short teleport to the foe and a shadow double that strikes again.",
+   "signature": {
+    "sneak": 3.0
+   },
+   "low": {},
+   "high": {
+    "sneak_gap": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "dagger"
+    },
+    {
+     "kind": "offhand",
+     "type": "vial"
+    },
+    {
+     "kind": "shirt",
+     "name": "Dark Gambeson"
+    },
+    {
+     "kind": "gloves",
+     "name": "Thief's Gloves"
+    }
+   ]
+  },
+  "oathsworn": {
+   "name": "Oathsworn",
+   "dnd": "Paladin",
+   "weapon": "mace",
+   "home_tags": [
+    "holy",
+    "ward",
+    "fire"
+   ],
+   "trained": 2,
+   "desc": "A sworn knight of the Lucent Synod. Heals itself, and burns what the dream leaves behind.",
+   "signature_name": "Lay on Hands",
+   "signature_text": "Once per fight, heal 30% of your HP when you drop below 30%.",
+   "gift_name": "Burn the Dream",
+   "low_text": "Lay on Hands heals 45% instead.",
+   "high_text": "At 67+ seep you release a holy pulse that burns off 30 seep and hurts nearby foes, over and over.",
+   "signature": {
+    "layon": 0.3
+   },
+   "low": {
+    "layon": 0.15
+   },
+   "high": {
+    "pulse": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "mace"
+    },
+    {
+     "kind": "offhand",
+     "type": "symbol"
+    },
+    {
+     "kind": "chest",
+     "name": "Pilgrim's Mail",
+     "weight": 2
+    },
+    {
+     "kind": "tabard",
+     "name": "Worn Surcoat"
+    }
+   ]
+  },
+  "hexblade": {
+   "name": "Hexblade",
+   "dnd": "Warlock",
+   "weapon": "sword",
+   "home_tags": [
+    "curse",
+    "shadow",
+    "blood"
+   ],
+   "trained": 1,
+   "desc": "A sword bound to a patron voice. Every hit leaves a curse.",
+   "signature_name": "Pact",
+   "signature_text": "Your hits curse foes: they take extra damage.",
+   "gift_name": "Gilded Pact",
+   "low_text": "The patron pays: +15% gold.",
+   "high_text": "The patron speaks: at the start of each fight a random boon is granted (more damage, speed or lifesteal).",
+   "signature": {
+    "hex": 0.1
+   },
+   "low": {
+    "gold_pct": 0.15
+   },
+   "high": {
+    "boon": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "sword"
+    },
+    {
+     "kind": "offhand",
+     "type": "relic"
+    },
+    {
+     "kind": "shirt",
+     "name": "Pact-stained Shirt"
+    },
+    {
+     "kind": "mask",
+     "name": "Veil of Gold"
+    }
+   ]
+  },
+  "bonewarden": {
+   "name": "Bonewarden",
+   "dnd": "Necromancer",
+   "weapon": "staff",
+   "home_tags": [
+    "curse",
+    "poison",
+    "frost"
+   ],
+   "trained": 0,
+   "desc": "A grave-tender who raises the fallen to fight a little longer.",
+   "signature_name": "Raise Dead",
+   "signature_text": "Every 10th kill rises as a skeleton ally for a while.",
+   "gift_name": "Dream of the Dead",
+   "low_text": "Skeletons obey and are sturdy: they last much longer.",
+   "high_text": "You raise on every 6th kill instead, and the risen are ghosts that pass through foes.",
+   "signature": {
+    "raise_every": 10,
+    "raise_life": 8
+   },
+   "low": {
+    "raise_life": 8
+   },
+   "high": {
+    "raise_every": -4,
+    "ghost": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "staff"
+    },
+    {
+     "kind": "offhand",
+     "type": "lantern"
+    },
+    {
+     "kind": "shirt",
+     "name": "Gravedigger's Shirt"
+    },
+    {
+     "kind": "cloak",
+     "name": "Bone-grey Cloak"
+    }
+   ]
+  },
+  "bloomseer": {
+   "name": "Bloomseer",
+   "dnd": "Druid",
+   "weapon": "staff",
+   "home_tags": [
+    "poison",
+    "beast",
+    "lightning"
+   ],
+   "trained": 1,
+   "desc": "A seer of the Rotting Choir. Where foes fall, flowers grow.",
+   "signature_name": "Bloom",
+   "signature_text": "Every kill seeds a flower patch that slows foes and heals you while you stand in it.",
+   "gift_name": "Blooming",
+   "low_text": "Small patches.",
+   "high_text": "Patches grow into thorned gardens: bigger, they hurt foes and heal you more.",
+   "signature": {
+    "bloom": 1
+   },
+   "low": {},
+   "high": {
+    "garden": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "staff"
+    },
+    {
+     "kind": "offhand",
+     "type": "censer"
+    },
+    {
+     "kind": "shirt",
+     "name": "Mossy Tunic"
+    },
+    {
+     "kind": "chain",
+     "name": "Seed Necklace",
+     "affix": "hp"
+    }
+   ]
+  },
+  "reaver": {
+   "name": "Reaver",
+   "dnd": "Barbarian",
+   "weapon": "axe",
+   "home_tags": [
+    "blood",
+    "beast",
+    "blade"
+   ],
+   "trained": 1,
+   "desc": "A warband veteran. The more it hurts, the harder the axe falls.",
+   "signature_name": "Rage",
+   "signature_text": "Below 50% HP: +30% attack speed and you cannot be staggered.",
+   "gift_name": "Forgemad",
+   "low_text": "Plain Rage under 50% HP.",
+   "high_text": "Rage starts at 80% HP and every kill adds forge heat: +2% damage each, up to +30%.",
+   "signature": {
+    "rage_hp": 0.5
+   },
+   "low": {},
+   "high": {
+    "rage_hp": 0.3,
+    "forge": 1
+   },
+   "starter": [
+    {
+     "kind": "weapon",
+     "type": "axe"
+    },
+    {
+     "kind": "offhand",
+     "type": "trophy"
+    },
+    {
+     "kind": "chest",
+     "name": "Hide Cuirass",
+     "weight": 1
+    },
+    {
+     "kind": "belt",
+     "name": "Trophy Belt"
+    }
+   ]
+  }
+ }
+}

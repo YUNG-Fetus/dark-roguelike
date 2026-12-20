@@ -26,11 +26,16 @@ const ENEMY_ROWS := {
 		"kPppPPppPk", ".kPPPPPPk.", "..kPppPk..", "..kk..kk.."],
 }
 
-## The hero is a 16x24 sprite built from LAYERS stacked on top of each other:
-##   cape (behind) -> body -> armor -> helm -> weapon (drawn last)
-## Each gear layer is only drawn when that slot has an item, and its colours
-## come from the item's rarity, so new gear shows up on the hero right away.
-## Later these become separate .png layers made in Aseprite (see ART_WISHLIST.md).
+## The hero is a 16x24 sprite built from LAYERS stacked on top of each other,
+## from the skin outwards, like real kit:
+##   cloak (behind) -> body -> CLOTHING (shirt, trousers, socks, hood, mask, gloves)
+##   -> ARMOR (chest, greaves, boots, pauldrons, vambrace, gauntlets, gorget, tassets, helm)
+##   -> OUTER (tabard) -> jewelry dots (rings, bracelets, amulet, chain).
+## A layer is only drawn when that position has an item, and its colour comes
+## from the item's rarity, so new gear shows up on the hero right away.
+## Each layer below is a few rows of letters; "X" is the item's main colour and
+## "x" its dark shade (so every layer reuses the same letters). Rows are 16 wide and
+## line up with BODY_ROWS. Later these become separate .png layers (see ART_WISHLIST.md).
 const HERO_W := 16
 const HERO_H := 24
 
@@ -47,22 +52,50 @@ const CAPE_ROWS := ["", "", "", "", "", "", "", "",
 	"..kCcCCCCCCcCk..", "..kCcCCCCCCcCk..", "..kcCcCCCCcCck..", "..kcCc....cCck..",
 	"..kkck....kckk..", "...k........k..."]
 
-const ARMOR_ROWS := ["", "", "", "", "", "", "", "",
-	"..kkAAAAAAAAkk..", ".kAAAaAAAAaAAAk.", ".kAAkAAaaAAkAAk.", "..kskAAaaAAksk..",
-	"..kskAAAAAAksk..", "", "..kskaAAAAaksk.."]
-
+## Layers: kind -> rows. Letters X / x = the item's colours, k = outline, s/E are left alone.
+const LAYERS := {
+	# clothing
+	"shirt": ["", "", "", "", "", "", "", "", "...kXXXXXXXXk...", "..kXXXXXXXXXXk..", "..kXXXXXXXXXXk..",
+		"..kXXXXXXXXXXk..", "", "", "..kskXXXXXXksk.."],
+	"trousers": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ".....kXXXXXk....",
+		".....kXXkXXk....", ".....kXXkXXk....", ".....kXXkXXk...."],
+	"socks": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ".....kXXkXXk....",
+		".....kXXkXXk...."],
+	"hood": ["", "", ".....kXXXXk.....", "....kXssssXk....", "....kXEssEXk....", "....kXssssXk...."],
+	"mask": ["", "", "", "", "", "....kXXXXXXk....", ".....kXXXXk....."],
+	"belt": ["", "", "", "", "", "", "", "", "", "", "", "", "", "..kskXXXXXXXsk.."],
+	"gloves": ["", "", "", "", "", "", "", "", "", "", "", "", "...X........X...", "...X........X...", "...X........X..."],
+	# armor
+	"chest": ["", "", "", "", "", "", "", "",
+		"..kkXXXXXXXXkk..", ".kXXXxXXXXxXXXk.", ".kXXkXXxxXXkXXk.", "..kskXXxxXXksk..",
+		"..kskXXXXXXksk..", "", "..kskxXXXXxksk.."],
+	"gorget": ["", "", "", "", "", "", "", "....kXXXXXXk...."],
+	"pauldron_l": ["", "", "", "", "", "", "", "", "...XX...........", "..XXX..........."],
+	"pauldron_r": ["", "", "", "", "", "", "", "", "...........XX...", "...........XXX.."],
+	"vambrace_l": ["", "", "", "", "", "", "", "", "", "", "...X............", "...X............"],
+	"vambrace_r": ["", "", "", "", "", "", "", "", "", "", "............X...", "............X..."],
+	"gauntlets": ["", "", "", "", "", "", "", "", "", "", "", "..kX........Xk..", "..kX........Xk..", "..kX........Xk..", "..kX........Xk.."],
+	"tassets": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", ".....XXXXXX.....", "......XXXXX....."],
+	"greaves": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ".....kXXkXXk....",
+		".....kXXkXXk....", ".....kXXkXXk....", ".....kXXkXXk...."],
+	"boots": ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+		".....kXXkXXk....", ".....kXXkXXk....", "....kXXXkXXXk...", "....kkkk.kkkk..."],
+	# outer
+	"tabard": ["", "", "", "", "", "", "", "", "", "......kXXk......", "......XXXX......", "......XxxX......",
+		"......XXXX......", "......XxxX......", "......XXXX......", "......XXXX......", "......kXXk......"],
+}
 ## Helm shapes: a simple cap for Common, a closed great-helm for better ones.
-const CAP_ROWS := ["", "......kkkk......", ".....kHHHHk.....", "....kHhhhhHk...."]
-const GREAT_HELM_ROWS := ["", "......kkkk......", ".....kHHHHk.....", "....kHHHHHHk....",
-	"....khEkkEhk....", "....kHHhhHHk....", ".....kHHHHk....."]
-const HORN_ROWS := ["", "..o...kkkk...o..", "...ookHHHHkoo..."]
+const CAP_ROWS := ["", "......kkkk......", ".....kXXXXk.....", "....kXxxxxXk...."]
+const GREAT_HELM_ROWS := ["", "......kkkk......", ".....kXXXXk.....", "....kXXXXXXk....",
+	"....kxEkkExk....", "....kXXxxXXk....", ".....kXXXXk....."]
+const HORN_ROWS := ["", "..o...kkkk...o..", "...ookXXXXkoo..."]
 const CROWN_ROWS := [".....y.yy.y.....", ".....yyyyyy....."]
 
-## Helm and armor colours by gear rarity (index 0 = nothing equipped).
-const HELM_COLORS := [["3a2a1c", "2a1c12"], ["7a5a35", "5a4025"], ["8a98a8", "6a7684"],
-	["6a6a8a", "48486a"], ["e0a43a", "b07a22"]]
-const ARMOR_COLORS := [["5b4a3a", "43362a"], ["6b5a45", "524434"], ["3a5f9a", "2b4776"],
-	["7b3fa0", "592e78"], ["d6a53a", "a37a22"]]
+## Colours by tier. Tier 0 = nothing worn, 1..4 = Common..Legendary: [light shade, dark shade].
+## One table for metal armor and one for cloth, so a Common shirt looks like rags and a Common helm like iron.
+const METAL := [["000000", "000000"], ["7a6a58", "56483a"], ["8a98a8", "6a7684"], ["6a6a8a", "48486a"], ["e0a43a", "b07a22"]]
+const CLOTH := [["000000", "000000"], ["6b5a45", "524434"], ["3a5f9a", "2b4776"], ["7b3fa0", "592e78"], ["d6a53a", "a37a22"]]
+const CLOTH_KINDS := ["shirt", "trousers", "socks", "hood", "mask", "belt", "gloves", "tabard", "cloak"]
 ## Cape colours (light shade, dark shade, eye glow) for each oath.
 const CAPE_COLORS := {
 	"Wanderer": ["8a3030", "6a2222", "1a1420"],
@@ -99,33 +132,69 @@ static func enemy(kind: String, flash := false) -> Texture2D:
 	return _cache[key]
 
 
+## The palette for one gear layer at a tier.
+static func _layer_palette(kind: String, tier: int) -> Dictionary:
+	var table: Array = CLOTH if kind in CLOTH_KINDS else METAL
+	return {"X": Color(table[tier][0]), "x": Color(table[tier][1]), "k": OUTLINE, "o": Color("d8d2bc"), "y": Color("ffcf4a")}
+
+
 ## Hero sprite: all the layers flattened into one texture (cached).
-## helm_tier / armor_tier: 0 = empty slot, 1..4 = Common..Legendary.
-static func hero(helm_tier: int, armor_tier: int, oath: String) -> Texture2D:
-	var key := "hero_%d_%d_%s" % [helm_tier, armor_tier, oath]
+## "outfit" maps each worn position to a tier (see Gear.outfit): {"helm": 2, "ring_1": 3, ...}.
+static func hero(outfit: Dictionary, oath: String) -> Texture2D:
+	var keys := outfit.keys()
+	keys.sort()
+	var key := "hero_%s_%s" % [oath, ",".join(keys.map(func(k): return "%s%d" % [k, outfit[k]]))]
 	if _cache.has(key):
 		return _cache[key]
 	var cape: Array = CAPE_COLORS[oath]
-	var palette := {
-		"k": OUTLINE, "s": Color("d9b38c"), "u": Color("4a3a2e"), "l": Color("2a1c12"),
-		"p": Color("3a3040"), "b": Color("3a2a1c"), "o": Color("d8d2bc"), "y": Color("ffcf4a"),
-		"C": Color(cape[0]), "c": Color(cape[1]), "E": Color(cape[2]),
-		"H": Color(HELM_COLORS[helm_tier][0]), "h": Color(HELM_COLORS[helm_tier][1]),
-		"A": Color(ARMOR_COLORS[armor_tier][0]), "a": Color(ARMOR_COLORS[armor_tier][1]),
-	}
+	var base := {"k": OUTLINE, "s": Color("d9b38c"), "u": Color("4a3a2e"), "l": Color("2a1c12"),
+		"p": Color("3a3040"), "b": Color("3a2a1c"), "C": Color(cape[0]), "c": Color(cape[1]), "E": Color(cape[2])}
 	var image := Image.create_empty(HERO_W, HERO_H, false, Image.FORMAT_RGBA8)
-	_paint_layer(image, CAPE_ROWS, palette)
-	_paint_layer(image, BODY_ROWS, palette)
-	if armor_tier > 0:
-		_paint_layer(image, ARMOR_ROWS, palette)
-	if helm_tier == 1:
-		_paint_layer(image, CAP_ROWS, palette)
-	elif helm_tier >= 2:
-		_paint_layer(image, GREAT_HELM_ROWS, palette)
-	if helm_tier == 3:
-		_paint_layer(image, HORN_ROWS, palette)
-	elif helm_tier == 4:
-		_paint_layer(image, CROWN_ROWS, palette)
+	# Cloak behind the body (an item colours it; without one you get your oath's cape).
+	if outfit.has("cloak"):
+		var cloak: Dictionary = _layer_palette("cloak", outfit.cloak)
+		_paint_layer(image, CAPE_ROWS, {"k": OUTLINE, "C": cloak.X, "c": cloak.x})
+	else:
+		_paint_layer(image, CAPE_ROWS, base)
+	_paint_layer(image, BODY_ROWS, base)
+	# Clothing, then armor, then the outer layer (the order matters: later layers cover earlier ones).
+	for kind in ["trousers", "shirt", "socks", "belt", "gloves", "mask", "hood",
+			"greaves", "boots", "tassets", "chest", "gauntlets", "vambrace_l", "vambrace_r",
+			"pauldron_l", "pauldron_r", "gorget", "tabard"]:
+		if outfit.has(kind):
+			var pal := _layer_palette(kind, outfit[kind])
+			pal["E"] = Color(cape[2])          # keep the eyes visible through hoods and helms
+			_paint_layer(image, LAYERS[kind], pal)
+	var helm_tier: int = outfit.get("helm", 0)
+	if helm_tier > 0:
+		var hp := _layer_palette("helm", helm_tier)
+		hp["E"] = Color(cape[2])
+		_paint_layer(image, CAP_ROWS if helm_tier == 1 else GREAT_HELM_ROWS, hp)
+		if helm_tier == 3:
+			_paint_layer(image, HORN_ROWS, hp)
+		elif helm_tier == 4:
+			_paint_layer(image, CROWN_ROWS, hp)
+	# Jewelry: tiny dots. Rings on the hands (dark red when you wear more than four: Ring Strain),
+	# bracelets at the wrists, an amulet on the chest and a chain at the neck.
+	var rings := 0
+	var bracelets := 0
+	for pos in outfit:
+		var kind := Gear.kind_of(pos)
+		rings += 1 if kind == "ring" else 0
+		bracelets += 1 if kind == "bracelet" else 0
+	if rings > 0:
+		var c := Color("ffcf4a") if rings <= 4 else Color("7a1a1a")
+		image.set_pixel(3, 14, c)
+		image.set_pixel(12, 14, c)
+	if bracelets > 0:
+		image.set_pixel(3, 11, Color("c8d0d8"))
+		image.set_pixel(12, 11, Color("c8d0d8"))
+	if outfit.has("amulet"):
+		image.set_pixel(7, 9, Color(METAL[outfit.amulet][0]).lightened(0.3))
+		image.set_pixel(8, 10, Color(METAL[outfit.amulet][0]).lightened(0.3))
+	if outfit.has("chain_1") or outfit.has("chain_2"):
+		for x in [6, 9]:
+			image.set_pixel(x, 8, Color("c8d0d8"))
 	_cache[key] = ImageTexture.create_from_image(image)
 	return _cache[key]
 
@@ -135,7 +204,7 @@ static func _paint_layer(image: Image, rows: Array, palette: Dictionary) -> void
 	for y in rows.size():
 		var row: String = rows[y]
 		for x in row.length():
-			if palette.has(row[x]):
+			if palette.has(row[x]) and x < HERO_W and y < HERO_H:
 				image.set_pixel(x, y, palette[row[x]])
 
 
@@ -164,7 +233,7 @@ static func enemy_body(kind: String, rows: int) -> Texture2D:
 ## "swing" rotates the weapon so attacks look like attacks.
 static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, swing: float,
 		tilt := 0.0, tint := Color.WHITE) -> void:
-	var tex := hero(Run.gear_tier("helm"), Run.gear_tier("armor"), Run.oath_name())
+	var tex := hero(Gear.outfit(Run.gear), Run.oath_name())
 	# "tilt" leans the whole hero (used when they are staggered or fall).
 	canvas.draw_set_transform(pos, tilt, Vector2(scale * facing, scale))
 	canvas.draw_texture(tex, Vector2(-HERO_W / 2.0, -HERO_H), tint)
@@ -192,4 +261,33 @@ static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: fl
 		_:
 			canvas.draw_rect(Rect2(0, -15, 1, 18), wood)
 			canvas.draw_rect(Rect2(-1, -18, 3, 3), color)
+	_draw_offhand(canvas, pos, scale, facing, tilt)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+
+## The off-hand item (shield, quiver, spellbook, ...) held in the other hand, drawn from rectangles.
+static func _draw_offhand(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, tilt: float) -> void:
+	var off: Dictionary = Run.gear.get("offhand", {})
+	if off.is_empty():
+		return
+	var color := ItemFactory.rarity_color(off)
+	var hand := pos + Vector2(-6 * facing, -9).rotated(tilt) * scale
+	canvas.draw_set_transform(hand, tilt, Vector2(scale * facing, scale))
+	match off.type:
+		"shield":
+			canvas.draw_rect(Rect2(-3, -4, 5, 8), OUTLINE)
+			canvas.draw_rect(Rect2(-2, -3, 3, 6), color)
+			canvas.draw_rect(Rect2(-1, -1, 1, 2), color.lightened(0.4))
+		"quiver":
+			canvas.draw_rect(Rect2(1, -9, 3, 9), Color("6b4a2a"))
+			canvas.draw_rect(Rect2(1, -11, 1, 2), Color("dfe3ea"))
+			canvas.draw_rect(Rect2(3, -11, 1, 2), Color("dfe3ea"))
+		"spellbook":
+			canvas.draw_rect(Rect2(-3, -3, 5, 6), OUTLINE)
+			canvas.draw_rect(Rect2(-2, -2, 3, 4), color)
+		"lantern":
+			canvas.draw_rect(Rect2(-2, -3, 4, 4), Color("d8d2bc"))
+			canvas.draw_rect(Rect2(-1, -2, 1, 1), Color("ff7a2a"))
+		_:
+			canvas.draw_rect(Rect2(-2, -3, 4, 5), OUTLINE)
+			canvas.draw_rect(Rect2(-1, -2, 2, 3), color)

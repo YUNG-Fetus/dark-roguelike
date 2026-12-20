@@ -1,0 +1,281 @@
+{
+ "_note": "Every kind of gear. count > 1 means several positions (ring_1, ring_2, ...). 'tab' picks the paper-doll tab, 'area' the row of the Body table, 'layer' the column. Pair of 'jewelry' kinds live in the jewelry pouch.",
+ "tabs": [
+  [
+   "body",
+   "Body"
+  ],
+  [
+   "jewelry",
+   "Jewelry"
+  ],
+  [
+   "weapons",
+   "Weapons"
+  ]
+ ],
+ "layers": [
+  [
+   "clothing",
+   "Clothing"
+  ],
+  [
+   "armor",
+   "Armor"
+  ],
+  [
+   "outer",
+   "Outer"
+  ]
+ ],
+ "areas": [
+  [
+   "head",
+   "Head"
+  ],
+  [
+   "face",
+   "Face"
+  ],
+  [
+   "neck",
+   "Neck"
+  ],
+  [
+   "shoulders",
+   "Shoulders"
+  ],
+  [
+   "torso",
+   "Torso"
+  ],
+  [
+   "arms",
+   "Arms"
+  ],
+  [
+   "hands",
+   "Hands"
+  ],
+  [
+   "waist",
+   "Waist"
+  ],
+  [
+   "legs",
+   "Legs"
+  ],
+  [
+   "feet",
+   "Feet"
+  ]
+ ],
+ "old_slot_map": {
+  "weapon": "weapon",
+  "helm": "helm",
+  "armor": "chest",
+  "trinket": "charm"
+ },
+ "old_gear_position": {
+  "weapon": "weapon",
+  "helm": "helm",
+  "armor": "chest",
+  "trinket": "charm_1"
+ },
+ "weight_names": [
+  "Light",
+  "Medium",
+  "Heavy"
+ ],
+ "kinds": {
+  "hood": {
+   "name": "Hood",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "head",
+   "count": 1
+  },
+  "helm": {
+   "name": "Helm",
+   "layer": "armor",
+   "tab": "body",
+   "area": "head",
+   "count": 1
+  },
+  "mask": {
+   "name": "Mask",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "face",
+   "count": 1
+  },
+  "gorget": {
+   "name": "Gorget",
+   "layer": "armor",
+   "tab": "body",
+   "area": "neck",
+   "count": 1
+  },
+  "pauldron_l": {
+   "name": "Left Pauldron",
+   "layer": "armor",
+   "tab": "body",
+   "area": "shoulders",
+   "count": 1
+  },
+  "pauldron_r": {
+   "name": "Right Pauldron",
+   "layer": "armor",
+   "tab": "body",
+   "area": "shoulders",
+   "count": 1
+  },
+  "cloak": {
+   "name": "Cloak",
+   "layer": "outer",
+   "tab": "body",
+   "area": "shoulders",
+   "count": 1
+  },
+  "shirt": {
+   "name": "Shirt",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "torso",
+   "count": 1
+  },
+  "chest": {
+   "name": "Chest Armor",
+   "layer": "armor",
+   "tab": "body",
+   "area": "torso",
+   "count": 1
+  },
+  "tabard": {
+   "name": "Tabard",
+   "layer": "outer",
+   "tab": "body",
+   "area": "torso",
+   "count": 1
+  },
+  "vambrace_l": {
+   "name": "Left Vambrace",
+   "layer": "armor",
+   "tab": "body",
+   "area": "arms",
+   "count": 1
+  },
+  "vambrace_r": {
+   "name": "Right Vambrace",
+   "layer": "armor",
+   "tab": "body",
+   "area": "arms",
+   "count": 1
+  },
+  "gloves": {
+   "name": "Gloves",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "hands",
+   "count": 1
+  },
+  "gauntlets": {
+   "name": "Gauntlets",
+   "layer": "armor",
+   "tab": "body",
+   "area": "hands",
+   "count": 1
+  },
+  "belt": {
+   "name": "Belt",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "waist",
+   "count": 1
+  },
+  "tassets": {
+   "name": "Tassets",
+   "layer": "armor",
+   "tab": "body",
+   "area": "waist",
+   "count": 1
+  },
+  "trousers": {
+   "name": "Trousers",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "legs",
+   "count": 1
+  },
+  "greaves": {
+   "name": "Greaves",
+   "layer": "armor",
+   "tab": "body",
+   "area": "legs",
+   "count": 1
+  },
+  "socks": {
+   "name": "Socks",
+   "layer": "clothing",
+   "tab": "body",
+   "area": "feet",
+   "count": 1
+  },
+  "boots": {
+   "name": "Boots",
+   "layer": "armor",
+   "tab": "body",
+   "area": "feet",
+   "count": 1
+  },
+  "ring": {
+   "name": "Ring",
+   "layer": "jewelry",
+   "tab": "jewelry",
+   "area": "fingers",
+   "count": 10
+  },
+  "bracelet": {
+   "name": "Bracelet",
+   "layer": "jewelry",
+   "tab": "jewelry",
+   "area": "wrists",
+   "count": 6
+  },
+  "amulet": {
+   "name": "Amulet",
+   "layer": "jewelry",
+   "tab": "jewelry",
+   "area": "neck",
+   "count": 1
+  },
+  "chain": {
+   "name": "Chain",
+   "layer": "jewelry",
+   "tab": "jewelry",
+   "area": "neck",
+   "count": 2
+  },
+  "charm": {
+   "name": "Charm",
+   "layer": "jewelry",
+   "tab": "jewelry",
+   "area": "belt",
+   "count": 3
+  },
+  "weapon": {
+   "name": "Weapon",
+   "layer": "weapon",
+   "tab": "weapons",
+   "area": "hands",
+   "count": 1
+  },
+  "offhand": {
+   "name": "Off-hand",
+   "layer": "weapon",
+   "tab": "weapons",
+   "area": "hands",
+   "count": 1
+  }
+ }
+}

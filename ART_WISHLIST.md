@@ -43,3 +43,13 @@ Everything below is currently faked in code (bobbing, leaning, lunging, tinting)
 - **Elites and champions:** an aura or armor overlay for each type rather than a tint.
 - **Effects:** fire, frost, poison cloud, holy light, lightning arcs, curse sigils, orbit blades, hit sparks and projectile trails as small looping sprite sheets.
 - **Hub:** idle loops for the shopkeeper, trainer, smith (hammering), tavern keeper, shrine flames, and gate torches.
+
+
+## Gear layers (added with the equipment system)
+
+The hero sprite is built from layers drawn in code (`scripts/systems/pixel_art.gd`, `LAYERS`). Real art would be
+one transparent 16x24 PNG per layer and per rarity tier, stacked in this order: cloak, body, clothing (trousers,
+shirt, socks, belt, gloves, mask, hood), armor (greaves, boots, tassets, chest, gauntlets, vambraces, pauldrons,
+gorget, helm), outer (tabard), then small jewelry marks. Also wanted: off-hand art (shield, quiver, spellbook, vial,
+holy symbol, relic, lantern, censer, trophy), the Strider's hound and the Bonewarden's skeletons, flower patches,
+and a spectral/ghost look for high seep.
