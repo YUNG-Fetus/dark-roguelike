@@ -1,1 +1,41 @@
-# dark-roguelike
+# Crypt of Embers (working title)
+
+A dark medieval fantasy pixel-art roguelike. One hero, a staged run through a
+crypt, **auto-battle** combat, heavy loot, skill evolutions, and choices that
+change your gear and your hero's look. Built with **Godot 4.8** and GDScript.
+
+## How to open and play (Windows)
+
+1. Download Godot 4.8 (the standard version, not .NET) from https://godotengine.org/download/windows/ and unzip it. There is no installer: just run the `.exe`.
+2. Get this project onto your PC: on GitHub use **Code > Download ZIP** and unzip it (or `git clone` it).
+3. In Godot's Project Manager click **Import**, browse to the folder containing `project.godot`, select it, and click **Import & Edit**.
+4. The first open takes a few seconds while Godot imports things. Ignore the "Godot Engine" version warnings if any appear.
+5. Press **F5** (or the play triangle top right). The game opens in a window.
+
+## How to play
+
+* Pick a starting weapon, then pick a path on the map each stage.
+* Fights are automatic. Watch, and press **1 / 2 / 3** (or click) to change the battle speed.
+* After fights: equip or scrap loot, and pick a skill on each level-up (keys 1, 2, 3 work too).
+* Raise two matching skills to level 2 to unlock an **evolution**.
+* Event choices push you toward a light or dark oath, which changes your cape and bonuses.
+* The top right of a battle shows how you compare to the fight. When you are **Overpowered** you behead enemies in slow motion; when **Outmatched**, heavy hits stagger you and you can be overrun.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `scenes/main.tscn` | The only scene you open. `main.gd` builds every menu screen from code. |
+| `scenes/battle.tscn` | The battle arena. |
+| `scripts/main.gd` | Flow between screens: start, map, events, shop, loot, level-up. |
+| `scripts/battle.gd` | Auto-battle, scripted gore and defeat moments. |
+| `scripts/autoload/run_state.gd` | The current run (`Run`): HP, gear, skills, stats. |
+| `scripts/systems/game_data.gd` | **All content and numbers**: weapons, affixes, skills, events. Start tweaking here. |
+| `scripts/systems/item_factory.gd` | Random loot generation. |
+| `scripts/systems/pixel_art.gd` | Placeholder pixel art drawn from text, with layered hero gear. |
+| `ART_WISHLIST.md` | The art we would need to replace the placeholders. |
+
+## Notes
+
+* Placeholder art is drawn by code, so there are no image files yet.
+* Numbers marked as guesses in comments (matchup thresholds, balance) need tuning by feel.

@@ -1,0 +1,17 @@
+# Godot 4 generated files (the editor rebuilds these, so never commit them)
+.godot/
+.import/
+*.translation
+
+# Exported builds
+export/
+build/
+*.exe
+*.pck
+export_presets.cfg
+
+# Editor / OS clutter
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
