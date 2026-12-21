@@ -4,6 +4,7 @@ extends Node
 ##   godot --headless --path . res://tests/balance.tscn
 ## Optional: set env BALANCE_RUNS (default 24) and BALANCE_DANGER (default 0).
 var main
+var battle_seconds := 0.0   # game time spent in fights during the current run
 const NODE_PRIORITY := ["Elite Hunt", "Skirmish", "Forgotten Cache", "Campfire", "Wandering Merchant", "Strange Encounter", "The Hollow Knight"]
 
 func _ready() -> void:
@@ -15,6 +16,8 @@ func _ready() -> void:
 	var wins := 0
 	var stage_counts := {}
 	var levels := 0
+	var total_secs := 0.0
+	var win_secs := 0.0
 	var per_class := {}
 	for r in runs:
 		Meta.reset()
@@ -23,13 +26,18 @@ func _ready() -> void:
 		Home.new_game(class_id)
 		Run.clear_run()
 		Home.danger_cleared = 2
+		battle_seconds = 0.0
 		var result := await _play(danger)
 		result["class"] = class_id
+		total_secs += battle_seconds
+		if result.won:
+			win_secs += battle_seconds
 		per_class[class_id] = per_class.get(class_id, []) + [1 if result.won else 0]
 		wins += 1 if result.won else 0
 		stage_counts[result.stage] = stage_counts.get(result.stage, 0) + 1
 		levels += result.level
 	print("BALANCE danger=%d runs=%d wins=%d (%.0f%%) avg level %.1f  died-at-stage %s" % [danger, runs, wins, 100.0 * wins / runs, float(levels) / runs, str(stage_counts)])
+	print("   fight time per run: avg %.1f min (winning runs %.1f min). Add roughly 3 to 5 min of menus and choices." % [total_secs / runs / 60.0, win_secs / maxf(1.0, wins) / 60.0])
 	for id in per_class:
 		print("   ", id, ": ", per_class[id].reduce(func(a, b): return a + b, 0), " of ", per_class[id].size(), " won")
 	get_tree().quit()
@@ -41,8 +49,9 @@ func _play(danger: int) -> Dictionary:
 		await get_tree().process_frame
 		if main.battle != null:
 			var t := 0
-			while main.battle != null and t < 40000:
+			while main.battle != null and t < 100000:
 				main.battle._process(0.05)
+				battle_seconds += 0.05
 				t += 1
 			if main.battle != null:
 				var b = main.battle

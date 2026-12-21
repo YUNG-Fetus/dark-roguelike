@@ -125,6 +125,8 @@ func show_map() -> void:
 	# Pick 2 or 3 nodes. The last stage is always the boss.
 	if st == GameData.STAGE_COUNT - 1:
 		map_choices = ["boss"]
+	elif st in GameData.GUARDIAN_STAGES:
+		map_choices = ["guardian"]
 	else:
 		map_choices = ["battle"]
 		var options := ["elite", "event", "camp", "merchant", "cache"]
@@ -157,7 +159,7 @@ func _progress_track() -> String:
 
 func enter_node(node_kind: String) -> void:
 	match node_kind:
-		"battle", "elite", "boss":
+		"battle", "elite", "boss", "guardian":
 			start_battle(node_kind)
 		"event":
 			show_event()
@@ -194,7 +196,7 @@ func _on_battle_finished(won: bool, kind: String) -> void:
 	if not won:
 		show_end(false)
 		return
-	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (3.0 if kind == "boss" else 1.0)) + gold_found) * (1.0 + Meta.bonus("gold_pct") + Home.grind_effects().get("gold_pct", 0.0) + Run.stats.cfx.get("gold_pct", 0.0)) * Home.danger(Run.danger_index).gold)
+	var reward := roundi(((12 + 6 * Run.stage) * (1.8 if kind == "elite" else (2.4 if kind == "guardian" else (3.0 if kind == "boss" else 1.0))) + gold_found) * (1.0 + Meta.bonus("gold_pct") + Home.grind_effects().get("gold_pct", 0.0) + Run.stats.cfx.get("gold_pct", 0.0)) * Home.danger(Run.danger_index).gold)
 	Run.gold += reward
 	Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.35)
 	var msg := "Victory. +%d gold, %d item%s dropped. You recover some HP." % [reward, dropped, "" if dropped == 1 else "s"]

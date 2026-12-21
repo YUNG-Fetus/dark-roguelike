@@ -4,7 +4,7 @@
   "start": 10,
   "low_below": 33,
   "high_above": 67,
-  "per_stage": 10,
+  "per_stage": 4,
   "rest": -25,
   "meditate": 10,
   "event_dark": 12,
