@@ -31,6 +31,7 @@ var gear_screen: EquipmentScreen   # the paper doll used during an expedition (s
 var in_expedition := false
 var side_box: PanelContainer        # the hero panel on the left
 var primary: Button                 # the main "go on" button of this screen (Space or Enter presses it)
+var world: World = null            # the walkable overworld (scripts/world.gd)
 var last_danger := 0                # the danger level you last descended at
 
 
@@ -86,6 +87,9 @@ func _build_layout() -> void:
 
 ## First screen. A new life starts by picking a class; otherwise go home.
 func show_start() -> void:
+	if world != null:        # a wiped character starts a fresh world
+		world.teardown()
+		world = null
 	if Home.started:
 		hub.show_hub()
 		return
@@ -175,6 +179,40 @@ func enter_node(node_kind: String) -> void:
 			Run.new_loot.append(ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()))
 			Run.new_loot.append(ItemFactory.roll_item(Run.item_stage(), 1.5 + Run.loot_luck()))
 			show_spoils("You pry the cache open.")
+
+
+# --- the overworld -----------------------------------------------------------
+
+## Go to (or come back to) the walkable world.
+func enter_world() -> void:
+	in_expedition = false
+	Run.clear_run()
+	ui_root.hide()
+	if world == null:
+		world = World.new()
+		add_child(world)
+		world.setup(self)
+	world.resume()
+
+
+## A building in the world was entered: show its screen (shop, trainer, ...). Its Back button returns to the world.
+func open_place(loc: String) -> void:
+	ui_root.show()
+	hub.show_location(loc)
+
+
+## A fight out in the world. "done" is called with (won, battle) before the battle is removed.
+func start_field_battle(opts: Dictionary, done: Callable) -> void:
+	ui_root.hide()
+	Run.refresh()
+	battle = BattleScene.instantiate()
+	add_child(battle)
+	battle.start("field", opts)
+	battle.finished.connect(func(won: bool):
+		var b = battle
+		battle = null
+		done.call(won, b)
+		b.queue_free())
 
 
 # --- battle ----------------------------------------------------------------
@@ -303,6 +341,8 @@ func _unlock_text(evo_id: String) -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if world != null and world.visible:      # the walkable world has its own keys
 		return
 	var index := -1
 	match event.keycode:

@@ -31,11 +31,17 @@ const BLOOD := [Color("8a0f0f"), Color("b01818"), Color("5a0808"), Color("c42020
 ## below OUTMATCHED hits often stagger the hero. GUESSES: tune by feel.
 ## Enemy sprites are drawn this much bigger so they stand next to the 24px hero.
 const ENEMY_SCALE := 1.6
+## Foes that have no head to cut off.
+const NECKLESS := ["bat", "crow", "rat", "spider", "wraith", "banshee", "imp", "wolf"]
 
 const OVERPOWERED := 1.6
 const OUTMATCHED := 0.7
 
-var kind := "battle"          # "battle", "elite" or "boss"
+var kind := "battle"          # "battle", "elite", "guardian", "boss", or "field" (a fight out in the overworld)
+var opts := {}                # for "field" fights: {"pack": [enemy ids], "boss": {...}, "label": "..."} (see world.gd)
+var field := false
+var kills_by_type := {}       # enemy id -> how many fell this fight (the overworld reads this for quests)
+var world_xp := 0             # xp earned in a "field" fight
 var queue: Array = []         # enemies still waiting to spawn
 var enemies: Array = []
 var shots: Array = []         # hero arrows and bolts
@@ -86,8 +92,10 @@ var vignette: Texture2D
 
 
 ## Called by main.gd right after the battle is added to the scene.
-func start(battle_kind: String) -> void:
+func start(battle_kind: String, options := {}) -> void:
 	kind = battle_kind
+	opts = options
+	field = kind == "field"
 	Run.refresh()
 	stats = Run.stats
 	var st := Run.stage
@@ -100,6 +108,16 @@ func start(battle_kind: String) -> void:
 		count = 10 + 2 * st
 	elif kind == "boss":
 		count = 30
+	if field:
+		count = 0
+		for t in opts.get("pack", []):
+			queue.append({"type": t})
+		for t in opts.get("elites", []):
+			queue.append({"type": t, "elite": true})
+		if opts.has("boss"):
+			var b: Dictionary = opts.boss
+			queue.push_front({"type": b.get("type", "boss"), "elite": true, "boss": true, "world_boss": true, "name": b.get("name", "Warden"),
+				"tint": b.get("tint", Color.WHITE), "hp_mult": b.get("hp_mult", 0.35), "adds": b.get("adds", "skeleton")})
 	for i in count:
 		queue.append({"type": _pick_type(st)})
 	if kind == "elite":
@@ -111,7 +129,7 @@ func start(battle_kind: String) -> void:
 		queue.push_front({"type": "boss", "elite": true, "boss": true})
 
 	hero = {"pos": HERO_HOME, "cooldown": 0.0, "swing": 0.3, "facing": 1.0, "orbit": 0.0,
-		"nova": 0.0, "riposte": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO, "anim": 0.0, "moving": false, "vel": Vector2.ZERO, "backing": false}
+		"nova": 0.0, "riposte": 0.0, "invuln": 0.0, "stun": 0.0, "tilt": 0.0, "knock": Vector2.ZERO, "anim": 0.0, "moving": false, "vel": Vector2.ZERO, "backing": false, "slow": 0.0}
 	_class_start()
 	matchup = _calc_matchup()
 	if matchup >= OVERPOWERED:
@@ -121,16 +139,12 @@ func start(battle_kind: String) -> void:
 	floor_texture = _make_floor()
 	vignette = _make_vignette()
 	overlay.draw.connect(_draw_overlay)
+	Sfx.music("battle" if field else "crypt")
 
 
 ## Which kind of foe the next one in the pack is. New kinds join as you go deeper.
 func _pick_type(st: int) -> String:
-	var weights := {"skeleton": 10.0}
-	if st >= 1: weights.bat = 4.0
-	if st >= 2: weights.cultist = 3.0
-	if st >= 3: weights.brute = 1.0 + st / 3.0
-	if st >= 5: weights.revenant = 2.0 + st / 4.0
-	if st >= 7: weights.warlock = 1.0 + st / 5.0
+	var weights := GameData.enemy_pool(st)
 	var total := 0.0
 	for w in weights.values():
 		total += w
@@ -266,13 +280,9 @@ func _spawn_step(dt: float) -> void:
 func _spawn_enemy() -> void:
 	var o: Dictionary = queue.pop_front()
 	var d: Dictionary = GameData.ENEMIES[o.type]
-	var st := Run.stage
 	var is_boss: bool = o.get("boss", false)
-	if not o.has("elite") and st >= 2 and randf() < 0.03 + 0.008 * st:   # now and then a champion turns up in a plain fight
+	if not o.has("elite") and Run.stage >= 2 and not field and randf() < 0.03 + 0.008 * Run.stage:   # now and then a champion turns up in a plain fight
 		o.elite = true
-	var champion: bool = o.get("elite", false) and not is_boss
-	var danger: Dictionary = Home.danger(Run.danger_index)
-	var hp: float = d.hp * GameData.stage_hp(st) * _level_hp() * (3.0 if champion else 1.0) * (0.4 if o.get("guardian", false) else 1.0) * danger.enemy_hp * Run.seep_enemy_hp()
 	# Enemies walk in from the right, top or bottom edge.
 	var pos := Vector2(ARENA.x + 8, randf() * ARENA.y)
 	match randi() % 3:
@@ -280,7 +290,20 @@ func _spawn_enemy() -> void:
 		2: pos = Vector2(randf() * ARENA.x, ARENA.y + 8)
 	if is_boss:
 		pos = Vector2(ARENA.x - 30, ARENA.y / 2)
-	enemies.append({
+	_make_enemy(o, pos)
+	for i in int(d.get("group", 1)) - 1:     # some foes come in packs (rats, wolves)
+		_make_enemy({"type": o.type}, pos + Vector2(randf_range(-9, 9), randf_range(-9, 9)))
+
+
+func _make_enemy(o: Dictionary, pos: Vector2) -> Dictionary:
+	var d: Dictionary = GameData.ENEMIES[o.type]
+	var st := Run.stage
+	var is_boss: bool = o.get("boss", false)
+	var champion: bool = o.get("elite", false) and not is_boss
+	var danger: Dictionary = Home.danger(Run.danger_index)
+	var hp: float = d.hp * GameData.stage_hp(st) * _level_hp() * (3.0 if champion else 1.0) * (0.4 if o.get("guardian", false) else 1.0) * danger.enemy_hp * Run.seep_enemy_hp()
+	hp *= o.get("hp_mult", 1.0)
+	var e := {
 		"type": o.type, "pos": pos, "hp": hp, "max_hp": hp,
 		"radius": d.radius * ENEMY_SCALE * (1.3 if champion else 1.0),
 		"elite": o.get("elite", false), "boss": is_boss, "guardian": o.get("guardian", false),
@@ -288,7 +311,15 @@ func _spawn_enemy() -> void:
 		"burn": 0.0, "chill": 0.0, "poison": 0.0, "curse": 0.0, "flash": 0.0, "cooldown": randf(), "orbit_cd": 0.0,
 		"phase": randf() * 6.0, "atk_t": 0.0, "summon": 5.0, "entered": false, "last_hit": 0.0,
 		"fear": 0.0, "sneaked": false, "vel": Vector2.ZERO, "face": -1.0, "mutated": Run.seep_mode() == "high",
-	})
+		"dash": 0.0, "dash_cd": randf_range(1.0, 3.5), "dash_dir": Vector2.ZERO, "wind": 0.0, "blink_cd": randf_range(2.0, 4.0),
+		"special_cd": randf_range(2.0, 5.0), "fuse": -1.0, "strafe": 1.0 if randf() < 0.5 else -1.0,
+		"name": o.get("name", d.get("name", "")), "tint": o.get("tint", d.get("tint", Color.WHITE)), "adds": o.get("adds", "skeleton"),
+		"world_boss": o.get("world_boss", false),
+	}
+	enemies.append(e)
+	if is_boss:
+		Sfx.play("boom")
+	return e
 
 
 # ===========================================================================
@@ -300,6 +331,7 @@ func _hero_step(dt: float) -> void:
 	if stats.regen > 0.0:
 		_heal(stats.regen * dt)
 	h.invuln -= dt
+	h.slow = maxf(0.0, h.slow - dt)
 	h.riposte = max(0.0, h.riposte - dt)
 	h.swing = lerp(float(h.swing), 0.3, min(1.0, dt * 10.0))
 	h.pos += h.knock * dt
@@ -310,27 +342,33 @@ func _hero_step(dt: float) -> void:
 	h.tilt = lerp(float(h.tilt), 0.0, min(1.0, dt * 6.0))
 
 	# Simple AI: walk to the closest enemy until it is in range.
-	# Ranged weapons back away if something gets too close.
+	# Ranged heroes (bow, staff) KITE: when anything gets close they run to open ground and keep shooting.
 	var target := _nearest(h.pos)
 	var dist := INF
 	var move: Vector2 = HERO_HOME - h.pos
+	var ranged: bool = not (stats.weapon_type in GameData.MELEE)
 	if not target.is_empty():
 		dist = h.pos.distance_to(target.pos)
 		if absf(target.pos.x - h.pos.x) > 3.0:      # do not flip back and forth when level with the target
 			h.facing = 1.0 if target.pos.x >= h.pos.x else -1.0
 		move = Vector2.ZERO
-		# Ranged heroes back away with a gap between "start" and "stop", so they do not twitch at the edge.
-		if h.backing and dist > stats.range * 0.55:
-			h.backing = false
-		elif not h.backing and stats.range > 40.0 and dist < stats.range * 0.35:
-			h.backing = true
-		if h.backing:
-			move = h.pos - target.pos
+		if ranged:
+			var danger_gap := _closest_gap(h.pos)
+			var flee_at := maxf(46.0, stats.range * 0.55)
+			if h.backing and danger_gap > flee_at * 1.5:
+				h.backing = false
+			elif not h.backing and danger_gap < flee_at:
+				h.backing = true
+			if h.backing:
+				move = _kite_dir()
+			elif dist > stats.range * 0.9:
+				move = target.pos - h.pos
 		elif dist > stats.range + target.radius - 2.0:
 			move = target.pos - h.pos
 	else:
 		h.backing = false
-	var want: Vector2 = move.normalized() * stats.move_speed if move.length() > 2.0 else Vector2.ZERO
+	var speed: float = stats.move_speed * (0.55 if h.slow > 0.0 else 1.0) * (1.12 if h.backing else 1.0)   # (webbed: slowed. Running for your life: a little quicker)
+	var want: Vector2 = move.normalized() * speed if move.length() > 2.0 else Vector2.ZERO
 	h.vel = h.vel.lerp(want, min(1.0, dt * 14.0))   # ease into and out of a walk instead of snapping
 	h.moving = h.vel.length() > stats.move_speed * 0.15
 	h.pos += h.vel * dt
@@ -343,8 +381,50 @@ func _hero_step(dt: float) -> void:
 		_attack(target)
 
 
+## Distance from a point to the closest enemy body (so ranged heroes know when to run).
+func _closest_gap(pos: Vector2) -> float:
+	var best := INF
+	for e in enemies:
+		if e.hp > 0.0:
+			best = minf(best, pos.distance_to(e.pos) - e.radius)
+	return best
+
+
+## Where a ranged hero should run: tries 16 directions and picks the one that ends farthest from
+## every foe, away from the walls (so the hero circles around the arena instead of getting cornered).
+func _kite_dir() -> Vector2:
+	var best := Vector2.ZERO
+	var best_score := -INF
+	var step: float = stats.move_speed * 0.7
+	var heading: Vector2 = hero.vel.normalized() if hero.vel.length() > 3.0 else Vector2.ZERO
+	for i in 16:
+		var d := Vector2.from_angle(i * TAU / 16.0)
+		var p: Vector2 = hero.pos + d * step
+		var score := 0.0
+		var nearest := INF
+		for e in enemies:
+			if e.hp <= 0.0:
+				continue
+			var gap: float = p.distance_to(e.pos + e.vel * 0.4) - e.radius
+			nearest = minf(nearest, gap)
+			if gap < 40.0:
+				score -= (40.0 - gap) * 0.6
+		score += minf(nearest, 70.0)
+		var wall := minf(minf(p.x - 10.0, ARENA.x - 10.0 - p.x), minf(p.y - 28.0, ARENA.y - 4.0 - p.y))
+		if wall < 24.0:
+			score -= (24.0 - wall) * 2.2
+		if wall < 0.0:
+			score -= 60.0
+		score += d.dot(heading) * 5.0
+		if score > best_score:
+			best_score = score
+			best = d
+	return best
+
+
 func _attack(target: Dictionary) -> void:
 	var type: String = stats.weapon_type
+	Sfx.play("swing" if type in GameData.MELEE else ("magic" if type == "staff" else "shoot"))
 	if type in GameData.MELEE:
 		var is_axe := type == "axe"
 		effects.append({"kind": "slash", "pos": hero.pos + Vector2(hero.facing * 8, -10),
@@ -446,9 +526,16 @@ func _strike(e: Dictionary, mult := 1.0) -> void:
 func _hurt(e: Dictionary, dmg: float, color := Color.WHITE) -> void:
 	if e.curse > 0.0:
 		dmg *= 1.0 + stats.hex
+	var armor: float = GameData.ENEMIES[e.type].get("armor", 0.0)
+	if armor > 0.0:                      # armoured foes shrug off part of every hit
+		dmg *= 1.0 - armor
+		if dmg > 0.0 and randf() < 0.3:
+			_sparks(e.pos + Vector2(0, -8), Color("e8e4d0"), 2, 40.0)
+			Sfx.play("crit", 1.6, -8.0)
 	e.hp -= dmg
 	e.flash = 0.08
 	e.last_hit = dmg
+	Sfx.play("crit" if color == Color("ffe060") else "hit")
 	_float_text(e.pos + Vector2(0, -e.radius * 2 - 4), str(roundi(dmg)), color)
 
 
@@ -476,6 +563,7 @@ func _hit_hero(dmg: float, source := {}) -> void:
 	hero.invuln = 0.25
 	dmg *= 1.0 - stats.armor / (stats.armor + 45.0)
 	Run.hp -= dmg
+	Sfx.play("hurt")
 	if cfx.get("riposte", 0.0) > 0.0:
 		hero.riposte = cfx.riposte                  # Sellsword: the next blow is a riposte
 	if cfx.get("layon", 0.0) > 0.0 and not layon_used and Run.hp > 0.0 and Run.hp < stats.max_hp * 0.3:
@@ -550,6 +638,9 @@ func _shots_step(dt: float) -> void:
 		s.life -= dt
 		if s.pos.distance_to(hero.pos + Vector2(0, -8)) < 7.0:
 			s.life = 0.0
+			if s.get("web", false):
+				hero.slow = 2.5
+				_float_text(hero.pos + Vector2(0, -34), "WEBBED", Color("c8c8d8"), 9)
 			_hit_hero(s.damage)
 	enemy_shots = enemy_shots.filter(func(s): return s.life > 0.0)
 
@@ -595,8 +686,11 @@ func _skills_step(dt: float) -> void:
 # ===========================================================================
 
 func _enemies_step(dt: float) -> void:
-	for e in enemies:
+	for e in enemies.duplicate():
+		if e.hp <= 0.0:
+			continue
 		var d: Dictionary = GameData.ENEMIES[e.type]
+		var ai: String = d.get("ai", "")
 		e.orbit_cd -= dt
 		e.atk_t = max(0.0, e.atk_t - dt)
 		e.flash -= dt
@@ -613,23 +707,102 @@ func _enemies_step(dt: float) -> void:
 		if e.fear > 0.0:                      # frightened by a spectral hound: run away
 			e.fear -= dt
 			dir = -dir
-		if e.type == "bat":   # bats flutter
+		if ai == "flutter":   # bats and crows flutter
 			dir += Vector2(cos(e.phase), sin(e.phase * 1.3)) * 0.5
 		var shoot_range: float = d.get("shoot_range", 0.0)
-		if shoot_range > 0.0 and e.entered:      # (until they walk into the arena they just advance, so none can hide outside it)
-			if dist < shoot_range * 0.55:
+		var keep_away: float = 0.0
+		match ai:
+			"archer", "web":
+				keep_away = shoot_range
+			"summoner":
+				keep_away = 85.0
+			"wail":
+				keep_away = 55.0
+		if shoot_range > 0.0 and e.entered and ai != "":
+			pass
+		if (shoot_range > 0.0 or keep_away > 0.0) and e.entered and e.fear <= 0.0:      # (until they walk into the arena they just advance, so none can hide outside it)
+			var ref := maxf(shoot_range, keep_away)
+			if dist < ref * 0.55:
 				dir = -dir          # too close, back off
-			elif dist < shoot_range * 0.9:
-				dir = Vector2.ZERO  # good spot, stand and shoot
+				if ai == "archer" and _closest_wall(e.pos) < 20.0:   # cornered archers sidestep instead of freezing
+					dir = dir.rotated(0.9 * e.strafe)
+			elif dist < ref * 0.9:
+				dir = dir.rotated(PI / 2.0 * e.strafe) * 0.5 if ai == "archer" else Vector2.ZERO
+		# Special behaviours, one per kind of foe.
+		match ai:
+			"charger":        # ghouls and wolves wind up, then lunge
+				if e.dash > 0.0:
+					e.dash -= dt
+					dir = e.dash_dir
+					speed *= 4.2
+				elif e.wind > 0.0:
+					e.wind -= dt
+					dir = Vector2.ZERO
+					e.flash = 0.03
+					if e.wind <= 0.0:
+						e.dash = 0.4
+						e.dash_dir = to_hero.normalized()
+				else:
+					e.dash_cd -= dt
+					if e.dash_cd <= 0.0 and dist < 85.0 and dist > 22.0 and e.entered:
+						e.dash_cd = randf_range(2.8, 4.5)
+						e.wind = 0.35
+			"blink":          # wraiths vanish and reappear next to you
+				e.blink_cd -= dt
+				if e.blink_cd <= 0.0 and e.entered:
+					e.blink_cd = randf_range(3.5, 5.5)
+					_sparks(e.pos + Vector2(0, -6), Color("c8dcf0"), 8, 30.0)
+					var ang := randf() * TAU
+					e.pos = (hero.pos + Vector2.from_angle(ang) * 26.0).clamp(Vector2(10, 18), Vector2(ARENA.x - 10, ARENA.y - 6))
+					_sparks(e.pos + Vector2(0, -6), Color("c8dcf0"), 8, 30.0)
+					e.cooldown = maxf(e.cooldown, 0.35)
+			"bomber":         # imps run in and blow up
+				speed *= 1.0 + (0.5 if dist < 50.0 else 0.0)
+				if e.fuse >= 0.0:
+					e.fuse -= dt
+					dir = Vector2.ZERO
+					e.flash = 0.03 if int(e.fuse * 20.0) % 2 == 0 else 0.0
+					if e.fuse <= 0.0:
+						_imp_blast(e)
+						continue
+				elif dist < e.radius + 14.0:
+					e.fuse = 0.45
+			"summoner":
+				e.special_cd -= dt
+				if e.special_cd <= 0.0 and e.entered and _count_minions() < 8:
+					e.special_cd = randf_range(6.0, 8.0)
+					e.atk_t = 0.3
+					for i in 2:
+						var m := _make_enemy({"type": "skeleton", "hp_mult": 0.8}, e.pos + Vector2(randf_range(-10, 10), randf_range(-8, 8)))
+						m.entered = e.entered
+						m.minion = true
+					_sparks(e.pos + Vector2(0, -6), Color("b060d0"), 12, 35.0)
+					Sfx.play("magic", 0.8)
+			"wail":
+				e.special_cd -= dt
+				if e.special_cd <= 0.0 and dist < 60.0 and e.entered:
+					e.special_cd = randf_range(5.0, 7.0)
+					e.atk_t = 0.3
+					effects.append({"kind": "ring", "pos": e.pos, "radius": 60.0, "life": 0.5, "duration": 0.5, "color": Color("c8dcf0")})
+					Sfx.play("wail")
+					if dist < 52.0:
+						_hit_hero(d.damage * e.dmg_mult * 0.6, e)
+						if hero.stun <= 0.0 and defeat_time < 0.0:
+							hero.stun = 0.5
+							_float_text(hero.pos + Vector2(0, -34), "TERRIFIED", Color("c8dcf0"), 9)
+							if defeat_time >= 0.0:
+								return
+		if e.boss:
+			_boss_ai(e, dt, to_hero)
 		var want: Vector2 = dir * speed if (dist > e.radius + 4.0 or dir != Vector2.ZERO) else Vector2.ZERO
-		e.vel = e.vel.lerp(want, min(1.0, dt * 10.0))   # smooth turns: no twitching when they change their mind
+		e.vel = e.vel.lerp(want, min(1.0, dt * (10.0 if e.dash <= 0.0 else 40.0)))   # smooth turns: no twitching when they change their mind
 		e.pos += e.vel * dt
 		if absf(e.pos.x - hero.pos.x) > 4.0:
 			e.face = -1.0 if e.pos.x > hero.pos.x else 1.0
 		# Once inside the arena, stay inside it.
 		if Rect2(8, 10, ARENA.x - 16, ARENA.y - 14).has_point(e.pos):
 			e.entered = true
-		if e.entered and not e.boss:
+		if e.entered:
 			e.pos = e.pos.clamp(Vector2(8, 10), Vector2(ARENA.x - 8, ARENA.y - 4))
 
 		if e.poison > 0.0:
@@ -647,25 +820,73 @@ func _enemies_step(dt: float) -> void:
 
 		if shoot_range > 0.0:
 			if e.cooldown <= 0.0 and dist < shoot_range + 20.0:
-				e.cooldown = 2.0
+				e.cooldown = d.get("shot_cd", 2.0) * randf_range(0.9, 1.15)
 				e.atk_t = 0.2
-				enemy_shots.append({"pos": e.pos + Vector2(0, -6), "vel": dir.normalized() * 70.0 if dir != Vector2.ZERO else to_hero.normalized() * 70.0,
-					"life": 3.0, "damage": d.damage * e.dmg_mult})
-		elif dist < e.radius + 6.0 and e.cooldown <= 0.0:
+				var aim := to_hero.normalized()
+				var shot_speed: float = d.get("shot_speed", 70.0)
+				var shot := {"pos": e.pos + Vector2(0, -6), "vel": aim * shot_speed, "life": 3.0, "damage": d.damage * e.dmg_mult}
+				if ai == "web":
+					shot.web = true
+					shot.damage *= 0.5
+				enemy_shots.append(shot)
+				Sfx.play("bolt" if ai != "archer" else "shoot", 0.8)
+		elif d.damage > 0.0 and ai != "bomber" and ai != "wail" and dist < e.radius + 6.0 and e.cooldown <= 0.0:
 			e.cooldown = 0.9
 			e.atk_t = 0.2
 			_hit_hero(d.damage * e.dmg_mult, e)
 			if defeat_time >= 0.0:
 				return
 
-		if e.boss:   # the boss keeps calling more skeletons
-			e.summon -= dt
-			if e.summon <= 0.0:
-				e.summon = 6.0
-				queue.push_front({"type": "skeleton"})
-				queue.push_front({"type": "skeleton"})
+	_separate_bodies(dt)
 
-	# Push overlapping enemies apart so they do not stack up.
+
+## A world boss (or the Hollow Knight) keeps calling help.
+func _boss_ai(e: Dictionary, dt: float, to_hero: Vector2) -> void:
+	e.summon -= dt
+	if e.summon <= 0.0 and (enemies.size() + queue.size() < 7 or not e.world_boss):
+		e.summon = 6.0
+		var adds: String = e.adds if e.world_boss else "skeleton"
+		queue.push_front({"type": adds})
+		queue.push_front({"type": adds})
+	# Every so often the boss slams the ground: a ring that hurts if you are close.
+	e.special_cd -= dt
+	if e.special_cd <= 0.0:
+		e.special_cd = 7.0
+		e.atk_t = 0.35
+		effects.append({"kind": "ring", "pos": e.pos, "radius": 46.0, "life": 0.45, "duration": 0.45, "color": Color("ff5a3a")})
+		Sfx.play("boom")
+		shake = maxf(shake, 0.15)
+		if to_hero.length() < 46.0:
+			_hit_hero(GameData.ENEMIES[e.type].damage * e.dmg_mult * (0.6 if e.world_boss else 0.9), e)
+
+
+func _imp_blast(e: Dictionary) -> void:
+	e.hp = 0.0
+	e.suicide = true
+	effects.append({"kind": "ring", "pos": e.pos, "radius": 28.0, "life": 0.3, "duration": 0.3, "color": Color("ff8a3a")})
+	_sparks(e.pos + Vector2(0, -4), Color("ff8a3a"), 16, 70.0)
+	Sfx.play("boom", 1.4)
+	if e.pos.distance_to(hero.pos) < 28.0:
+		_hit_hero(GameData.ENEMIES[e.type].damage * e.dmg_mult, e)
+	for o in enemies:           # the blast hurts other foes a little too
+		if o.hp > 0.0 and not is_same(o, e) and o.pos.distance_to(e.pos) < 22.0:
+			o.hp -= 6.0 * e.dmg_mult
+
+
+func _count_minions() -> int:
+	var n := 0
+	for e in enemies:
+		if e.get("minion", false) and e.hp > 0.0:
+			n += 1
+	return n
+
+
+func _closest_wall(pos: Vector2) -> float:
+	return minf(minf(pos.x - 8.0, ARENA.x - 8.0 - pos.x), minf(pos.y - 10.0, ARENA.y - 4.0 - pos.y))
+
+
+## Nobody walks through anybody: foes are pushed apart, and out of the hero. (Wraiths drift through others.)
+func _separate_bodies(dt: float) -> void:
 	for i in enemies.size():
 		for j in range(i + 1, enemies.size()):
 			var a: Dictionary = enemies[i]
@@ -673,10 +894,29 @@ func _enemies_step(dt: float) -> void:
 			var gap: Vector2 = b.pos - a.pos
 			var min_gap: float = a.radius + b.radius - 2.0
 			var l := gap.length()
-			if l > 0.0 and l < min_gap:
+			if l < 0.01:
+				gap = Vector2.from_angle(randf() * TAU)
+				l = 0.01
+			if l < min_gap:
 				var push := gap / l * (min_gap - l) / 2.0 * minf(1.0, dt * 20.0)
 				a.pos -= push
 				b.pos += push
+	# The hero is solid too: foes are shoved back out of the hero's body, and the hero gives a little.
+	for e in enemies:
+		var gap: Vector2 = e.pos - hero.pos
+		var min_gap: float = e.radius * 0.8 + 4.0
+		var l := gap.length()
+		if l < 0.01:
+			gap = Vector2.RIGHT
+			l = 0.01
+		if l < min_gap and e.dash <= 0.0 and GameData.ENEMIES[e.type].get("ai", "") != "bomber":
+			var push := gap / l * (min_gap - l)
+			e.pos += push * 0.75
+			hero.pos -= push * 0.25
+	hero.pos = hero.pos.clamp(Vector2(10, 28), Vector2(ARENA.x - 10, ARENA.y - 4))
+	for e in enemies:
+		if e.entered:
+			e.pos = e.pos.clamp(Vector2(8, 10), Vector2(ARENA.x - 8, ARENA.y - 4))
 
 
 func _deaths_step() -> void:
@@ -692,9 +932,16 @@ func _deaths_step() -> void:
 
 func _kill(e: Dictionary) -> void:
 	Run.kills += 1
-	if Run.add_xp(GameData.ENEMIES[e.type].xp):
+	kills_by_type[e.type] = kills_by_type.get(e.type, 0) + 1
+	Sfx.play("kill", 1.0 if not e.boss else 0.6)
+	if field:
+		world_xp += GameData.ENEMIES[e.type].xp * (3 if e.elite else 1)
+	elif Run.add_xp(GameData.ENEMIES[e.type].xp):
 		_float_text(hero.pos + Vector2(0, -40), "LEVEL UP", Color("6fe07f"), 12)
+		Sfx.play("levelup")
 	gold_earned += 1 + (4 if e.elite else 0)
+	if e.get("suicide", false):
+		return
 	# Grindable skills: every tag you are building trains a little on each kill.
 	for tag in GameData.tags():
 		var points := Run.tag_points(tag)
@@ -725,14 +972,14 @@ func _kill(e: Dictionary) -> void:
 	# Loot drops.
 	var count := 0
 	if e.boss:
-		count = 3 if e.guardian else 4
+		count = 2 if e.world_boss else (3 if e.guardian else 4)
 	elif e.elite:
 		count = 1
 	elif randf() < 0.3:
 		count = 1
 	for i in count:
 		var luck := (2.5 if e.boss else (1.5 if e.elite else 0.0)) + Run.loot_luck()
-		var item := ItemFactory.roll_item(Run.item_stage(), luck, 3 if e.boss and i == 0 else -1)
+		var item := ItemFactory.roll_item(Run.item_stage(), luck, (2 if e.world_boss else 3) if e.boss and i == 0 else -1)
 		Run.train("scavenging", 6.0)
 		Run.new_loot.append(item)
 		drops += 1
@@ -759,6 +1006,17 @@ func _death_variant(e: Dictionary) -> void:
 			_sparks(e.pos + Vector2(0, -8), Color("7058a0"), 14, 55.0)
 			_spray(e.pos + Vector2(0, -6), 6, 40.0, e.pos.y)
 			corpse.fade = 2.0
+		"wraith", "banshee":    # fades into mist
+			_sparks(e.pos + Vector2(0, -8), Color("c8dcf0"), 16, 35.0)
+			corpse.fade = 0.01
+		"spider", "rat":
+			_spray(e.pos + Vector2(0, -4), 6, 45.0, e.pos.y, from_hero, [Color("5a8a3a"), Color("3a5a2a")])
+			corpse.fade = 1.5
+		"knight":
+			_sparks(e.pos + Vector2(0, -8), Color("b4bcc6"), 14, 50.0)
+			_spray(e.pos + Vector2(0, -8), 8, 60.0, e.pos.y, from_hero)
+			shake = max(shake, 0.1)
+			corpse.fade = 6.0
 		"brute":        # topples like a felled tree
 			_spray(e.pos + Vector2(0, -8), 12, 60.0, e.pos.y, from_hero)
 			shake = max(shake, 0.12)
@@ -775,8 +1033,8 @@ func _execute(e: Dictionary) -> void:
 	var sprite_kind := _sprite(e.type)
 	var scale: float = ENEMY_SCALE * (2.0 if e.boss else 1.0)
 	var away: Vector2 = (e.pos - hero.pos).normalized()
-	if e.type == "bat":
-		# Bats have no neck to speak of. They just burst.
+	if e.type in NECKLESS:
+		# Bats, rats, spirits and spiders have no neck to speak of. They just burst.
 		_spray(e.pos + Vector2(0, -6), 30, 90.0, e.pos.y)
 		_float_text(e.pos + Vector2(0, -14), "SPLAT", Color("c42020"), 10)
 	else:
@@ -797,7 +1055,7 @@ func _execute(e: Dictionary) -> void:
 		slowmo = 1.0 if e.boss else 0.35
 		slowmo_cooldown = 1.5
 	if e.boss:
-		_banner("The Guardian is slain" if e.guardian else "The Hollow Knight is slain", Color("ff9a30"))
+		_banner("%s is slain" % (e.name if e.world_boss else ("The Guardian" if e.guardian else "The Hollow Knight")), Color("ff9a30"))
 	# Keep memory in check on long fights.
 	if heads.size() > 30:
 		heads.pop_front()
@@ -1014,7 +1272,10 @@ func _draw_enemy(e: Dictionary) -> void:
 	var tex := PixelArt.enemy(sprite_kind, e.flash > 0.0)
 	var size := tex.get_size()
 	# Animation per kind: bats flap, brutes lumber, everything bobs as it walks.
-	var bob := sin(e.phase) * 2.0 - 4.0 if e.type == "bat" else absf(sin(e.phase * 0.5)) * -1.2
+	var d_ai: String = GameData.ENEMIES[e.type].get("ai", "")
+	var bob := sin(e.phase) * 2.0 - 4.0 if d_ai == "flutter" else absf(sin(e.phase * 0.5)) * -1.2
+	if d_ai == "blink" or d_ai == "wail":         # ghosts float and shimmer
+		bob = sin(e.phase * 0.6) * 2.0 - 3.0
 	var sway := 0.0
 	var away: Vector2 = (e.pos - hero.pos).normalized()
 	var recoil: Vector2 = away * 1.6 * clampf(e.flash / 0.08, 0.0, 1.0)          # knocked back when hit
@@ -1022,7 +1283,13 @@ func _draw_enemy(e: Dictionary) -> void:
 	draw_rect(Rect2(e.pos + Vector2(-e.radius, 1), Vector2(e.radius * 2, 2)), Color(0, 0, 0, 0.4))
 	if e.elite:   # glowing aura around champions and the boss
 		draw_circle(e.pos + Vector2(0, -e.radius), e.radius * 1.5, Color(1, 0.25, 0.25, 0.22) if e.boss else Color(0.88, 0.64, 0.23, 0.25))
-	var tint: Color = GameData.ENEMIES[e.type].get("tint", Color.WHITE)
+	var tint: Color = e.tint
+	if d_ai == "blink" or d_ai == "wail":
+		tint.a = 0.75
+	if e.wind > 0.0:          # a charger winding up for its lunge glows red
+		tint = Color(1.0, 0.45, 0.4)
+	elif e.fuse >= 0.0:
+		tint = Color(1.0, 0.8, 0.4)
 	if e.burn > 0.0:
 		tint = Color(1, 0.7, 0.5)
 	elif e.chill > 0.0:
@@ -1042,6 +1309,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		var y: float = e.pos.y - size.y * scale - 4
 		draw_rect(Rect2(e.pos.x - w / 2, y, w, 2), Color.BLACK)
 		draw_rect(Rect2(e.pos.x - w / 2, y, w * max(0.0, e.hp) / e.max_hp, 2), Color("e0a43a") if e.elite else Color("c0392b"))
+
 
 
 func _draw_corpse(c: Dictionary) -> void:
@@ -1114,24 +1382,30 @@ func _draw_overlay() -> void:
 		o.draw_rect(Rect2(0, 0, 960, 540), Color(0.25, 0, 0, min(0.5, defeat_time * 0.3)))
 		o.draw_rect(Rect2(0, 0, 960, 540), Color(0, 0, 0, clamp((defeat_time - 1.6) / 1.4, 0.0, 1.0)))
 
+	for e in enemies:
+		if e.world_boss:
+			var at: Vector2 = e.pos * 3.0 + Vector2(-100, -e.radius * 7.0 - 34)
+			o.draw_string_outline(font, at, e.name, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, 5, Color.BLACK)
+			o.draw_string(font, at, e.name, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color("ff9a30"))
 	# HP and XP bars.
 	var hp_frac: float = clamp(Run.hp / stats.max_hp, 0.0, 1.0)
 	o.draw_rect(Rect2(16, 16, 244, 20), Color.BLACK)
 	o.draw_rect(Rect2(18, 18, 240 * hp_frac, 16), Color("8f1d1d"))
 	o.draw_rect(Rect2(18, 18, 240 * hp_frac, 6), Color("c0392b"))
 	o.draw_string(font, Vector2(24, 32), "%d / %d" % [ceili(max(Run.hp, 0.0)), roundi(stats.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("e8dcc8"))
-	o.draw_rect(Rect2(16, 40, 244, 10), Color.BLACK)
-	o.draw_rect(Rect2(18, 42, 240.0 * Run.xp / Run.xp_to_next, 6), Color("2f9d4c"))
+	if not field:
+		o.draw_rect(Rect2(16, 40, 244, 10), Color.BLACK)
+		o.draw_rect(Rect2(18, 42, 240.0 * Run.xp / Run.xp_to_next, 6), Color("2f9d4c"))
 	# Seep: the dream seeping into the crypt. The class Dream Gift changes below 33 and above 67.
 	o.draw_rect(Rect2(16, 54, 244, 8), Color.BLACK)
 	o.draw_rect(Rect2(18, 56, 240.0 * Run.seep / 100.0, 4), Color("a05ad0") if Run.seep_mode() != "high" else Color("e04ab0"))
 	o.draw_string(font, Vector2(268, 62), "SEEP %d (%s)" % [roundi(Run.seep), Run.seep_mode()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("c8a0e8"))
-	var level_text := "LV %d" % Run.level
+	var level_text := "LV %d" % Run.level if not field else "LV %d" % Home.world_level()
 	if Run.pending_level_ups > 0:
 		level_text += "   (+%d skill picks after battle)" % Run.pending_level_ups
 	o.draw_string(font, Vector2(16, 82), level_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("e8dcc8"))
 
-	var right := "BOSS" if kind == "boss" else ("GUARDIAN" if kind == "guardian" else "STAGE %d / %d" % [Run.stage + 1, GameData.STAGE_COUNT])
+	var right: String = String(opts.get("label", "SKIRMISH")).to_upper() if field else "BOSS" if kind == "boss" else ("GUARDIAN" if kind == "guardian" else "STAGE %d / %d" % [Run.stage + 1, GameData.STAGE_COUNT])
 	right += "    FOES %d    LOOT %d" % [queue.size() + enemies.size(), drops]
 	o.draw_string(font, Vector2(560, 30), right, HORIZONTAL_ALIGNMENT_RIGHT, 384, 16, Color("e8dcc8"))
 	var mc := Color("e0a43a") if matchup >= OVERPOWERED else (Color("ff4a3a") if matchup <= OUTMATCHED else Color("b8b0a0"))
@@ -1287,13 +1561,19 @@ func _make_floor() -> Texture2D:
 	var img := Image.create_empty(int(ARENA.x), int(ARENA.y), false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7 + Run.stage
+	# Fights out in the world are fought on the ground of that place.
+	var pal := [Color("171220"), Color("1b1525"), Color("14101c"), Color("0f0b15"), Color("0a070e")]
+	match opts.get("floor", ""):
+		"grass": pal = [Color("1d2c1a"), Color("22331e"), Color("182614"), Color("101a0e"), Color("0b120a")]
+		"ash": pal = [Color("262220"), Color("2c2724"), Color("201c1b"), Color("161312"), Color("0e0c0b")]
+		"ruin": pal = [Color("1a2028"), Color("1e2630"), Color("161b22"), Color("0f1318"), Color("080b0f")]
 	for ty in range(0, int(ARENA.y), 16):
 		for tx in range(0, int(ARENA.x), 16):
 			var v := rng.randf()
-			var base := Color("171220") if v < 0.5 else (Color("1b1525") if v < 0.8 else Color("14101c"))
+			var base: Color = pal[0] if v < 0.5 else (pal[1] if v < 0.8 else pal[2])
 			img.fill_rect(Rect2i(tx, ty, 16, 16), base)
-			img.fill_rect(Rect2i(tx, ty, 16, 1), Color("0f0b15"))
-			img.fill_rect(Rect2i(tx, ty, 1, 16), Color("0f0b15"))
+			img.fill_rect(Rect2i(tx, ty, 16, 1), pal[3])
+			img.fill_rect(Rect2i(tx, ty, 1, 16), pal[3])
 			if rng.randf() < 0.12:
 				img.fill_rect(Rect2i(tx + 3 + rng.randi() % 8, ty + 3 + rng.randi() % 8, 3, 2), Color("241a2e"))
 			if rng.randf() < 0.05:   # an old bone
@@ -1301,8 +1581,8 @@ func _make_floor() -> Texture2D:
 			if rng.randf() < 0.06:   # an old stain
 				img.fill_rect(Rect2i(tx + 2 + rng.randi() % 8, ty + 2 + rng.randi() % 8, 5, 3), Color("2a0c12"))
 	# Dark border walls.
-	img.fill_rect(Rect2i(0, 0, int(ARENA.x), 8), Color("0a070e"))
-	img.fill_rect(Rect2i(0, int(ARENA.y) - 3, int(ARENA.x), 3), Color("0a070e"))
+	img.fill_rect(Rect2i(0, 0, int(ARENA.x), 8), pal[4])
+	img.fill_rect(Rect2i(0, int(ARENA.y) - 3, int(ARENA.x), 3), pal[4])
 	return ImageTexture.create_from_image(img)
 
 

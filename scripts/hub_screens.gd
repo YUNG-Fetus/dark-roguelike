@@ -26,90 +26,15 @@ func _init(main_screen) -> void:
 # THE MAP
 # ===========================================================================
 
+## "Home" is the walkable world now (scripts/world.gd). The places below open when you enter their building.
 func show_hub() -> void:
-	at_map = true
-	m.in_expedition = false
-	Run.clear_run()
-	m._clear()
-	m._title("Embervale")
-	m._text("Gold: %d      Click a place, or press its number key. Escape comes back here." % Home.gold, DIM)
-	var map := Control.new()
-	map.custom_minimum_size = MAP_SIZE
-	map.draw.connect(_draw_map.bind(map))
-	m.content.add_child(map)
-	var locations: Dictionary = GameData.hub().locations
-	var number := 0
-	for id in locations:
-		number += 1
-		var loc: Dictionary = locations[id]
-		var center := Vector2(loc.pos[0] * MAP_SIZE.x, loc.pos[1] * MAP_SIZE.y)
-		var b := Button.new()
-		b.position = center - Vector2(62, 34)
-		b.size = Vector2(124, 74)
-		var hover = m._panel_style(Color(1, 1, 1, 0.06), Color(loc.color))
-		b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-		b.add_theme_stylebox_override("hover", hover)
-		b.add_theme_stylebox_override("pressed", hover)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.tooltip_text = loc.desc
-		b.pressed.connect(show_location.bind(id))
-		var label := Label.new()
-		label.text = "%d  %s" % [number, loc.name]
-		label.add_theme_font_size_override("font_size", 13)
-		label.add_theme_color_override("font_color", Color(loc.color))
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", 4)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		label.offset_top = -22
-		b.add_child(label)
-		map.add_child(b)
-	_quick_depart()
+	at_map = false
+	message = ""
+	eq.selected = {}
+	eq.selected_pos = ""
+	eq.message = ""
+	m.enter_world()
 
-
-
-## Quick depart: skip walking to the gate.
-func _quick_depart() -> void:
-	var d: Dictionary = Home.danger(m.last_danger)
-	var go: Button = m._button(m.content, "Descend now: %s" % d.name, m.start_expedition.bind(m.last_danger))
-	go.add_theme_color_override("font_color", Color("ff6a5a"))
-	m.primary = go
-	m._text("Space descends at your last danger level. The Gate lets you choose another.", DIM)
-
-
-## Draws the world: ground, trees, roads and a small building per location.
-func _draw_map(map: Control) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	map.draw_rect(Rect2(Vector2.ZERO, MAP_SIZE), Color("14101a"))
-	for y in range(0, int(MAP_SIZE.y), 10):
-		for x in range(0, int(MAP_SIZE.x), 10):
-			var v := rng.randf()
-			var c := Color("191420") if v < 0.5 else (Color("1d1726") if v < 0.8 else Color("161c1a"))
-			map.draw_rect(Rect2(x, y, 10, 10), c)
-			if rng.randf() < 0.06:    # a tree
-				map.draw_rect(Rect2(x + 3, y + 5, 2, 4), Color("2a1c12"))
-				map.draw_rect(Rect2(x + 1, y + 1, 6, 5), Color("1c3022"))
-	var locations: Dictionary = GameData.hub().locations
-	for path in GameData.hub().paths:
-		var a := Vector2(locations[path[0]].pos[0] * MAP_SIZE.x, locations[path[0]].pos[1] * MAP_SIZE.y)
-		var b := Vector2(locations[path[1]].pos[0] * MAP_SIZE.x, locations[path[1]].pos[1] * MAP_SIZE.y)
-		map.draw_line(a, b, Color("3a2e22"), 6.0)
-		map.draw_line(a, b, Color("4a3c2c"), 2.0)
-	for id in locations:
-		var loc: Dictionary = locations[id]
-		var c := Vector2(loc.pos[0] * MAP_SIZE.x, loc.pos[1] * MAP_SIZE.y)
-		var col := Color(loc.color)
-		map.draw_rect(Rect2(c + Vector2(-16, -22), Vector2(32, 22)), col.darkened(0.55))     # walls
-		map.draw_rect(Rect2(c + Vector2(-20, -30), Vector2(40, 9)), col)                      # roof
-		map.draw_rect(Rect2(c + Vector2(-4, -12), Vector2(8, 12)), Color("0d0a12"))           # door
-		map.draw_rect(Rect2(c + Vector2(-13, -17), Vector2(5, 5)), Color("ffcf4a").darkened(0.2))   # window
-
-
-# ===========================================================================
-# A PLACE
-# ===========================================================================
 
 func show_location(id: String) -> void:
 	at_map = false
@@ -129,7 +54,7 @@ func show_location(id: String) -> void:
 		"forge": _forge()
 		"shrine": _shrine()
 		"gate": _gate()
-	m._button(m.content, "Back to the map", func():
+	m._button(m.content, "Back to the world", func():
 		message = ""
 		eq.selected = {}
 		eq.selected_pos = ""

@@ -229,12 +229,12 @@ func calc_stats(with_gear: Dictionary) -> Dictionary:
 
 	var s := {"powers": {}}
 	s.attack = 5.0 + gear_attack
-	s.dmg_pct = fx.get("dmg_pct", 0.0) + 0.04 * (level - 1) + 0.08 * sharpen + 0.06 * max(0, darkness)
+	s.dmg_pct = fx.get("dmg_pct", 0.0) + 0.02 * (Home.world_level() - 1) + 0.04 * (level - 1) + 0.08 * sharpen + 0.06 * max(0, darkness)
 	s.attack_speed = max(-0.6, fx.get("attack_speed", 0.0))
 	s.crit = min(0.8, 0.05 + fx.get("crit", 0.0))
 	s.crit_dmg = 0.5 + fx.get("crit_dmg", 0.0)
 	s.armor = gear_armor + fx.get("armor", 0.0) + max(0, -darkness)
-	s.max_hp = 120.0 + gear_hp + fx.get("max_hp", 0.0) + 6.0 * (level - 1) + 10.0 * max(0, -darkness) - curse
+	s.max_hp = 120.0 + gear_hp + fx.get("max_hp", 0.0) + 6.0 * (level - 1) + 6.0 * (Home.world_level() - 1) + 10.0 * max(0, -darkness) - curse
 	var strain := maxi(0, Gear.active_ring_count(with_gear) - 4)       # Ring Strain: -2% max HP per ring past the 4th
 	s.max_hp *= 1.0 - 0.02 * strain
 	s.ring_strain = strain
