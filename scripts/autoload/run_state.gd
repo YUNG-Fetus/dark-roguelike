@@ -6,7 +6,7 @@ extends Node
 ## reach it by name, e.g. `Run.gold += 10`.
 
 ## Experience from enemies is multiplied by this. GUESS: tuned so a full run is about 20 level-ups.
-const XP_SCALE := 2.1
+const XP_SCALE := 1.6
 
 var stage := 0              # 0-based, so stage 0 is "Stage 1" on screen
 var hp := 100.0
@@ -334,7 +334,7 @@ func add_xp(amount: int) -> bool:
 	while xp >= xp_to_next:
 		xp -= xp_to_next
 		level += 1
-		xp_to_next = 6 + 2 * (level - 1)
+		xp_to_next = 6 + 2 * (level - 1) + int(0.3 * (level - 1) * (level - 1))
 		pending_level_ups += 1
 		# Evolutions are offered at set levels (see "milestones" in data/evolutions.json).
 		for m in GameData.milestones():

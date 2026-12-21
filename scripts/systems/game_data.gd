@@ -7,7 +7,17 @@ extends RefCounted
 ## scripts read these tables. Use it like `GameData.WEAPONS["sword"]`.
 
 ## How many stages a run has. The last one is always the boss.
-const STAGE_COUNT := 7
+const STAGE_COUNT := 20
+## Stages (0-based) where a guardian blocks the way, a mid-run boss fight.
+const GUARDIAN_STAGES := [4, 9, 14]
+
+## How much tougher foes are at a stage (0-based). Grows faster the deeper you go.
+static func stage_hp(st: int) -> float:
+	var x := st * 0.8
+	return 1.0 + 0.12 * x + 0.07 * x * x + 0.006 * x * x * x
+
+static func stage_dmg(st: int) -> float:
+	return 1.0 + 0.09 * st
 
 # ---------------------------------------------------------------------------
 # LOOT
@@ -253,6 +263,7 @@ const NODES := {
 	"camp": {"name": "Campfire", "desc": "Rest, sharpen your gear or meditate.", "color": Color("d9732b")},
 	"merchant": {"name": "Wandering Merchant", "desc": "Spend your gold on gear.", "color": Color("4aa66a")},
 	"cache": {"name": "Forgotten Cache", "desc": "Two items, better than usual.", "color": Color("5aa0ff")},
+	"guardian": {"name": "Guardian", "desc": "A warden of the deep bars the way. A hard fight, great loot.", "color": Color("e05a3a")},
 	"boss": {"name": "The Hollow Knight", "desc": "The crypt lord awaits.", "color": Color("ff3a3a")},
 }
 
@@ -267,6 +278,8 @@ const ENEMIES := {
 	"bat": {"hp": 5.0, "speed": 36.0, "damage": 4.0, "radius": 5.0, "xp": 2},
 	"brute": {"hp": 45.0, "speed": 14.0, "damage": 11.0, "radius": 8.0, "xp": 6},
 	"cultist": {"hp": 8.0, "speed": 17.0, "damage": 6.0, "radius": 5.0, "xp": 3, "shoot_range": 60.0},
+	"revenant": {"hp": 30.0, "speed": 20.0, "damage": 9.0, "radius": 6.0, "xp": 5, "sprite": "skeleton", "tint": Color(0.55, 0.65, 1.0)},
+	"warlock": {"hp": 22.0, "speed": 17.0, "damage": 10.0, "radius": 5.0, "xp": 6, "shoot_range": 85.0, "sprite": "cultist", "tint": Color(1.0, 0.5, 0.5)},
 	"boss": {"hp": 380.0, "speed": 16.0, "damage": 16.0, "radius": 13.0, "xp": 40},
 }
 
