@@ -12,6 +12,11 @@ const OUTLINE := Color("150f1a")
 const ENEMY_PALETTE := {
 	"k": OUTLINE, "w": Color("d8d2bc"), "W": Color("9c9680"), "r": Color("e0322a"),
 	"p": Color("4b3a6b"), "P": Color("7058a0"), "g": Color("5d6b4a"), "G": Color("3d4a31"),
+	"b": Color("7a5232"), "B": Color("4a331c"), "o": Color("e0802a"), "y": Color("ffcf4a"),
+	"c": Color("7fe0f0"), "C": Color("3a8ea0"), "d": Color("5a5a68"), "D": Color("3a3a48"),
+	"s": Color("b4bcc6"), "S": Color("7a828c"), "h": Color("7c746a"), "H": Color("544e46"),
+	"e": Color("c8dcf0"), "E": Color("90a8c8"), "m": Color("5a2a5a"), "M": Color("8a4a8a"),
+	"f": Color("d09070"), "t": Color("a8332a"),
 }
 
 const ENEMY_ROWS := {
@@ -22,6 +27,19 @@ const ENEMY_ROWS := {
 	"brute": ["....kkkkkk....", "...kggggggk...", "..kgGggggGgk..", ".kgggrggrgggk.", ".kgggggggggk..",
 		"kkgGgkkkkgGgkk", "kgggkggggkgggk", "kggGkggggkGggk", ".kggkGGGGkggk.", "..kgggggggk...",
 		"..kggk..kggk..", "..kkk....kkk.."],
+	"archer": ["...kkkk....", "..kwwwwk.B.", ".kwrwwrwkBb", ".kwwwwwwkB.", "..kkwwkk.Bb", "...kwwk..B.",
+		".kkwWWwkkB.", ".k.kwwk.kb.", "...kwwk....", "..kw..wk...", "..kk..kk..."],
+	"ghoul": ["....kkkk....", "...kddddk...", "..kdrddrdk..", "..kddwwddk..", "...kddddk...", ".kkdDDDDdkk.",
+		"kdddDDDDdddk", "kd.kdDDdk.dk", "kd.kddddk.dk", "k..kd..dk..k", "...kdk.kdk..", "...kk...kk.."],
+	"rat": [".k....k.", "kdk..kdk", "kddkkddk", "kdrddrdk", ".kdddddkk", "..kdddddkk", "..k.k.k.k."],
+	"hound": ["...........k", "..kk.....kkk", ".khhk...khhk", "khhhhkkkhhhhk", "khrhhhhhhhhhk", "kkhhhhhhhhHk.", ".khhhHHHHhhk.", "..khhk..khhk.", "..kkk...kkk.."],
+	"wraith": ["...kkkk...", "..keeeek..", ".keceecek.", ".keeeeeek.", "kkeeeeeekk", "keeEeeEeek", ".keeEeeeEk", ".kkeeeeekk", "..keEeeek.", "...keekk..", "....kk...."],
+	"necromancer": ["..kkkk..y.", ".kmmmmk.ky", ".kmwwmk.k.", ".kmrrmkkk.", "kmmmmmmk..", "kmMmmMmk..", "kmmMMmmk..", ".kmmmmmk..", ".kMmmmMk..", ".kmmkkmmk.", "..kk..kk.."],
+	"knight": ["...kkkk...", "..kssssk..", ".ksSkkSsk.", ".kssrrssk.", "kkssssssk.", "ksSssssSsk", "ksskssksSk", "ksSkssksSk", "kkSkssksSk", ".kSsskssk.", "..kssksk..", "..kkk.kkk."],
+	"imp": ["..y..y..", "..yooy..", ".kooook.", "koroorook", "kooooook", ".kootook", "..kooook", "..koo.ook", "..kk..kk."],
+	"spider": ["k..k...k..k", ".k.kkkkk.k.", "..kkpppkk..", "kkkpPrPrpkk", "..kpPPPPpk.", "k.kkpPPpkk.k", "k..kppppk..k", ".k.kkppkk.k.", "k..k.kk.k..k"],
+	"banshee": ["...kkkk...", "..keeeek..", ".keeeeeek.", ".kekrrekk.", ".keeooeek.", "..keeeek..", ".keeEeeEk.", "keeEeeeEek", ".keEeeeEk.", "..kEe.eEk.", "...k...k.."],
+	"bandit": ["...kkkk...", "..kBBBBk..", ".kBfrfrBk.", ".kBffffBk.", "..kkffkk..", ".kbbbbbbk.", "kfkbbbbkfk", "kf.kbbk.fk", "...kbbk...", "..kb..bk..", "..kk..kk.."],
 	"cultist": ["...kkkk...", "..kPPPPk..", ".kPpppPpk.", ".kPprrpPk.", ".kPPppPPk.", "kPPpPPpPPk",
 		"kPppPPppPk", ".kPPPPPPk.", "..kPppPk..", "..kk..kk.."],
 }
@@ -143,10 +161,16 @@ static func _layer_palette(kind: String, tier: int) -> Dictionary:
 static func hero(outfit: Dictionary, oath: String) -> Texture2D:
 	var keys := outfit.keys()
 	keys.sort()
-	var key := "hero_%s_%s" % [oath, ",".join(keys.map(func(k): return "%s%d" % [k, outfit[k]]))]
+	var look := evo_look()
+	var key := "hero_%s_%s_%s" % [oath, ",".join(keys.map(func(k): return "%s%d" % [k, outfit[k]])), look.key]
 	if _cache.has(key):
 		return _cache[key]
-	var cape: Array = CAPE_COLORS[oath]
+	var cape: Array = CAPE_COLORS[oath].duplicate()
+	if look.tier >= 1:                     # evolved: the eyes burn in the colour of your latest evolution
+		cape[2] = look.lead.to_html(false)
+	if look.tier >= 2:                     # the cape takes on the same colour
+		cape[0] = Color(cape[0]).lerp(look.lead, 0.45).to_html(false)
+		cape[1] = Color(cape[1]).lerp(look.lead, 0.35).to_html(false)
 	var base := {"k": OUTLINE, "s": Color("d9b38c"), "u": Color("4a3a2e"), "l": Color("2a1c12"),
 		"p": Color("3a3040"), "b": Color("3a2a1c"), "C": Color(cape[0]), "c": Color(cape[1]), "E": Color(cape[2])}
 	var image := Image.create_empty(HERO_W, HERO_H, false, Image.FORMAT_RGBA8)
@@ -195,6 +219,68 @@ static func hero(outfit: Dictionary, oath: String) -> Texture2D:
 	if outfit.has("chain_1") or outfit.has("chain_2"):
 		for x in [6, 9]:
 			image.set_pixel(x, 8, Color("c8d0d8"))
+	_paint_evolution(image, look)
+	_cache[key] = ImageTexture.create_from_image(image)
+	return _cache[key]
+
+
+## What the evolutions you have picked look like: the colour of each (by its tag), the highest tier and how many.
+static func evo_look() -> Dictionary:
+	var picked := []
+	for id in Run.evolutions:
+		var ev: Dictionary = GameData.evolutions().get(id, {})
+		if ev.is_empty():
+			continue
+		var tag: String = ev.tags.keys()[0] if ev.get("tags", {}).size() > 0 else "blade"
+		picked.append([int(ev.tier), GameData.tag_color(tag)])
+	picked.sort_custom(func(a, b): return a[0] < b[0])
+	if picked.is_empty():
+		return {"key": "plain", "tier": 0, "count": 0, "lead": Color.WHITE, "colors": []}
+	var colors: Array = picked.map(func(p): return p[1])
+	var lead: Color = colors[colors.size() - 1]
+	var tier: int = picked[picked.size() - 1][0]
+	return {"key": "evo%d_%d_%s" % [picked.size(), tier, lead.to_html(false)], "tier": tier, "count": picked.size(), "lead": lead, "colors": colors}
+
+
+## Evolutions change the body itself: a glowing gem at first, then spikes on the shoulders, then a crown of flame.
+static func _paint_evolution(image: Image, look: Dictionary) -> void:
+	if look.tier <= 0:
+		return
+	var c: Color = look.lead
+	var light := c.lightened(0.35)
+	var dark := c.darkened(0.4)
+	# Tier 1: a gem on the chest and glowing belt buckle.
+	for p in [Vector2i(7, 10), Vector2i(8, 10), Vector2i(7, 11), Vector2i(8, 11)]:
+		image.set_pixel(p.x, p.y, light if p.y == 10 else c)
+	if look.tier >= 2 or look.count >= 2:       # Tier 2: spikes on the shoulders and colour in the cape trim
+		for p in [Vector2i(2, 7), Vector2i(1, 8), Vector2i(2, 8), Vector2i(13, 7), Vector2i(14, 8), Vector2i(13, 8)]:
+			image.set_pixel(p.x, p.y, c)
+		for y in range(14, 20):
+			image.set_pixel(2, y, dark)
+			image.set_pixel(13, y, dark)
+	if look.tier >= 3 or look.count >= 3:       # Tier 3: a crown of flame above the head, and glowing hands
+		for p in [Vector2i(5, 0), Vector2i(7, 0), Vector2i(8, 0), Vector2i(10, 0), Vector2i(6, 1), Vector2i(9, 1), Vector2i(4, 1), Vector2i(11, 1)]:
+			image.set_pixel(p.x, p.y, light if p.y == 0 else c)
+		for p in [Vector2i(3, 14), Vector2i(12, 14)]:
+			image.set_pixel(p.x, p.y, light)
+
+
+## A villager: the hero's body in other clothes. "look" = {tunic, pants, cape (or ""), hood (bool)} as hex colours.
+static func npc(look: Dictionary) -> Texture2D:
+	var key := "npc_" + str(look)
+	if _cache.has(key):
+		return _cache[key]
+	var tunic := Color(look.tunic)
+	var cape_hex: String = look.get("cape", "")
+	var base := {"k": OUTLINE, "s": Color("d9b38c"), "u": tunic, "l": tunic.darkened(0.45), "p": Color(look.pants), "b": Color("3a2a1c"), "E": Color("1a1420")}
+	var image := Image.create_empty(HERO_W, HERO_H, false, Image.FORMAT_RGBA8)
+	if cape_hex != "":
+		var c := Color(cape_hex)
+		_paint_layer(image, CAPE_ROWS, {"k": OUTLINE, "C": c, "c": c.darkened(0.3)})
+	_paint_layer(image, BODY_ROWS, base)
+	if look.get("hood", false):
+		var hc := Color(cape_hex) if cape_hex != "" else tunic
+		_paint_layer(image, LAYERS.hood, {"k": OUTLINE, "X": hc, "x": hc.darkened(0.3), "s": Color("d9b38c"), "E": Color("1a1420")})
 	_cache[key] = ImageTexture.create_from_image(image)
 	return _cache[key]
 
@@ -234,6 +320,9 @@ static func enemy_body(kind: String, rows: int) -> Texture2D:
 static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, swing: float,
 		tilt := 0.0, tint := Color.WHITE) -> void:
 	var tex := hero(Gear.outfit(Run.gear), Run.oath_name())
+	var look := evo_look()
+	if look.tier > 0:
+		_draw_evolution_aura(canvas, pos, scale, look)
 	# "tilt" leans the whole hero (used when they are staggered or fall).
 	canvas.draw_set_transform(pos, tilt, Vector2(scale * facing, scale))
 	canvas.draw_texture(tex, Vector2(-HERO_W / 2.0, -HERO_H), tint)
@@ -262,6 +351,26 @@ static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: fl
 			canvas.draw_rect(Rect2(0, -15, 1, 18), wood)
 			canvas.draw_rect(Rect2(-1, -18, 3, 3), color)
 	_draw_offhand(canvas, pos, scale, facing, tilt)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+## A glow behind the hero and sparks circling them: stronger and more colourful the further you have evolved.
+static func _draw_evolution_aura(canvas: CanvasItem, pos: Vector2, scale: float, look: Dictionary) -> void:
+	var time := Time.get_ticks_msec() / 1000.0
+	var c: Color = look.lead
+	var pulse := 0.85 + 0.15 * sin(time * 3.0)
+	canvas.draw_set_transform(pos, 0.0, Vector2.ONE)
+	for ring in 3:
+		var a: float = (0.05 + 0.05 * look.tier) * (1.0 - ring * 0.28) * pulse
+		canvas.draw_circle(Vector2(0, -11 * scale), (9.0 + ring * 4.0 + look.tier * 2.0) * scale, Color(c.r, c.g, c.b, a))
+	var colors: Array = look.colors
+	var motes := mini(colors.size() * 2 + 1, 9)
+	for i in motes:
+		var ang := time * (1.2 + 0.2 * (i % 3)) + i * TAU / motes
+		var m: Color = colors[i % colors.size()]
+		var radius := (11.0 + (i % 3) * 3.0) * scale
+		var at := Vector2(cos(ang) * radius, -11.0 * scale + sin(ang) * radius * 0.6)
+		canvas.draw_rect(Rect2(at - Vector2(0.5, 0.5) * scale, Vector2(scale, scale)), m.lightened(0.3))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

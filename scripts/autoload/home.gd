@@ -14,7 +14,7 @@ const STASH_CAPACITY := 60
 ## Rings, bracelets, necklaces and charms go into their own pouch so they never crowd the backpack.
 const JEWELRY_CAPACITY := 30
 ## Bumped when the save layout changes. Older saves are upgraded when loaded (see load_save).
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 signal changed
 
@@ -31,6 +31,15 @@ var meal := ""                 # meal id eaten for the next expedition
 var danger_cleared := 0        # how many danger levels you have cleared
 var best_stage := 0
 var expeditions := 0
+# --- the overworld (see scripts/world.gd) ---
+var flags := {}                # story and world switches, e.g. "met_aldric": true, "chest_greywood_1": true
+var quests := {}               # quest id -> 1 active, 2 ready to hand in, 3 done
+var quest_prog := {}           # quest id -> array of progress numbers, one per objective
+var rep := {}                  # faction id -> -3 .. 3
+var align := {"mercy": 0, "memory": 0}   # + is Mercy / Memory, - is Necessity / Oblivion
+var world_xp := 0              # xp from fights out in the world
+var world_hp := 1.0            # health as a fraction of max, carried between fights
+var deaths := 0                # times you have fallen (the village remembers)
 
 
 func _ready() -> void:
@@ -52,6 +61,14 @@ func new_game(chosen_class: String) -> void:
 	danger_cleared = 0
 	best_stage = 0
 	expeditions = 0
+	flags = {}
+	quests = {}
+	quest_prog = {}
+	rep = {}
+	align = {"mercy": 0, "memory": 0}
+	world_xp = 0
+	world_hp = 1.0
+	deaths = 0
 	for entry in GameData.classes()[chosen_class].starter:
 		var item := make_starter_item(entry)
 		gear[Gear.target_position(gear, item)] = item
@@ -355,6 +372,8 @@ func finish_expedition(won: bool, danger_index: int) -> Dictionary:
 		danger_cleared = max(danger_cleared, min(danger_index + 1, GameData.hub().danger.size() - 1))
 	meal = ""
 	expeditions += 1
+	if not won:
+		deaths += 1
 	restock_shop()
 	save()
 	return summary
@@ -369,7 +388,9 @@ func save() -> void:
 			"version": SAVE_VERSION, "class_id": class_id,
 			"started": started, "gold": gold, "gear": gear, "bag": bag, "jewelry": jewelry, "stash": stash,
 			"grind_xp": grind_xp, "shop_stock": shop_stock, "meal": meal,
-			"danger_cleared": danger_cleared, "best_stage": best_stage, "expeditions": expeditions}))
+			"danger_cleared": danger_cleared, "best_stage": best_stage, "expeditions": expeditions,
+			"flags": flags, "quests": quests, "quest_prog": quest_prog, "rep": rep, "align": align,
+			"world_xp": world_xp, "world_hp": world_hp, "deaths": deaths}))
 
 
 func load_save() -> void:
@@ -418,6 +439,33 @@ func load_from(data: Dictionary) -> void:
 	danger_cleared = int(data.get("danger_cleared", 0))
 	best_stage = int(data.get("best_stage", 0))
 	expeditions = int(data.get("expeditions", 0))
+	flags = data.get("flags", {})
+	quests = data.get("quests", {})
+	quest_prog = data.get("quest_prog", {})
+	rep = data.get("rep", {})
+	align = data.get("align", {"mercy": 0, "memory": 0})
+	world_xp = int(data.get("world_xp", 0))
+	world_hp = float(data.get("world_hp", 1.0))
+	deaths = int(data.get("deaths", 0))
+
+
+# --- world level -------------------------------------------------------------
+
+## xp needed to reach a world level (level 1 needs 0). Fights out in the world feed this.
+func world_xp_for(level: int) -> int:
+	return int(40.0 * pow(level - 1, 1.6))
+
+func world_level() -> int:
+	var lv := 1
+	while lv < 30 and world_xp >= world_xp_for(lv + 1):
+		lv += 1
+	return lv
+
+## Gain world xp. Returns true if that was a level up.
+func gain_world_xp(amount: int) -> bool:
+	var before := world_level()
+	world_xp += amount
+	return world_level() > before
 
 
 func _items(list: Array) -> Array:
@@ -436,4 +484,12 @@ func reset() -> void:
 	stash = []
 	gold = 0
 	grind_xp = {}
+	flags = {}
+	quests = {}
+	quest_prog = {}
+	rep = {}
+	align = {"mercy": 0, "memory": 0}
+	world_xp = 0
+	world_hp = 1.0
+	deaths = 0
 	save()

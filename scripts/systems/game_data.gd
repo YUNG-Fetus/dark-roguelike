@@ -11,13 +11,17 @@ const STAGE_COUNT := 20
 ## Stages (0-based) where a guardian blocks the way, a mid-run boss fight.
 const GUARDIAN_STAGES := [4, 9, 14]
 
+## One dial for "how hard is the game": every foe's health and damage is multiplied by these.
+const HARDNESS_HP := 1.3
+const HARDNESS_DMG := 1.3
+
 ## How much tougher foes are at a stage (0-based). Grows faster the deeper you go.
 static func stage_hp(st: int) -> float:
 	var x := st * 0.8
-	return 1.0 + 0.12 * x + 0.07 * x * x + 0.006 * x * x * x
+	return (1.0 + 0.12 * x + 0.07 * x * x + 0.006 * x * x * x) * HARDNESS_HP
 
 static func stage_dmg(st: int) -> float:
-	return 1.0 + 0.09 * st
+	return (1.0 + 0.09 * st) * HARDNESS_DMG
 
 # ---------------------------------------------------------------------------
 # LOOT
@@ -274,14 +278,37 @@ const NODES := {
 ## hp, move speed, contact damage, body radius, xp given.
 ## "shoot_range" means the enemy keeps its distance and fires bolts.
 const ENEMIES := {
-	"skeleton": {"hp": 10.0, "speed": 18.0, "damage": 5.0, "radius": 5.0, "xp": 2},
-	"bat": {"hp": 5.0, "speed": 36.0, "damage": 4.0, "radius": 5.0, "xp": 2},
-	"brute": {"hp": 45.0, "speed": 14.0, "damage": 11.0, "radius": 8.0, "xp": 6},
-	"cultist": {"hp": 8.0, "speed": 17.0, "damage": 6.0, "radius": 5.0, "xp": 3, "shoot_range": 60.0},
-	"revenant": {"hp": 30.0, "speed": 20.0, "damage": 9.0, "radius": 6.0, "xp": 5, "sprite": "skeleton", "tint": Color(0.55, 0.65, 1.0)},
-	"warlock": {"hp": 22.0, "speed": 17.0, "damage": 10.0, "radius": 5.0, "xp": 6, "shoot_range": 85.0, "sprite": "cultist", "tint": Color(1.0, 0.5, 0.5)},
-	"boss": {"hp": 380.0, "speed": 16.0, "damage": 16.0, "radius": 13.0, "xp": 40},
+	"skeleton": {"name": "Skeleton", "hp": 10.0, "speed": 18.0, "damage": 5.0, "radius": 5.0, "xp": 2, "w": 10.0, "from": 0},
+	"bat": {"name": "Cave Bat", "hp": 5.0, "speed": 36.0, "damage": 4.0, "radius": 5.0, "xp": 2, "w": 4.0, "from": 1, "ai": "flutter"},
+	"rat": {"name": "Plague Rat", "hp": 4.0, "speed": 31.0, "damage": 3.0, "radius": 4.0, "xp": 1, "w": 3.0, "from": 0, "group": 4},
+	"cultist": {"name": "Cultist", "hp": 8.0, "speed": 17.0, "damage": 6.0, "radius": 5.0, "xp": 3, "shoot_range": 60.0, "w": 3.0, "from": 2},
+	"archer": {"name": "Bone Archer", "hp": 9.0, "speed": 17.0, "damage": 5.0, "radius": 5.0, "xp": 3, "shoot_range": 100.0, "shot_speed": 120.0, "shot_cd": 1.5, "ai": "archer", "w": 3.0, "from": 2},
+	"ghoul": {"name": "Ghoul", "hp": 20.0, "speed": 21.0, "damage": 8.0, "radius": 6.0, "xp": 4, "ai": "charger", "w": 3.0, "from": 3},
+	"brute": {"name": "Grave Brute", "hp": 45.0, "speed": 14.0, "damage": 11.0, "radius": 8.0, "xp": 6, "w": 1.0, "wg": 0.33, "from": 3},
+	"imp": {"name": "Cinder Imp", "hp": 6.0, "speed": 42.0, "damage": 14.0, "radius": 5.0, "xp": 3, "ai": "bomber", "w": 2.0, "from": 4},
+	"spider": {"name": "Crypt Spider", "hp": 14.0, "speed": 24.0, "damage": 6.0, "radius": 5.0, "xp": 4, "shoot_range": 70.0, "ai": "web", "w": 2.0, "from": 5},
+	"revenant": {"name": "Revenant", "hp": 30.0, "speed": 20.0, "damage": 9.0, "radius": 6.0, "xp": 5, "sprite": "skeleton", "tint": Color(0.55, 0.65, 1.0), "w": 2.0, "wg": 0.25, "from": 5},
+	"wraith": {"name": "Wraith", "hp": 18.0, "speed": 20.0, "damage": 9.0, "radius": 6.0, "xp": 6, "ai": "blink", "w": 2.0, "from": 6},
+	"warlock": {"name": "Warlock", "hp": 22.0, "speed": 17.0, "damage": 10.0, "radius": 5.0, "xp": 6, "shoot_range": 85.0, "sprite": "cultist", "tint": Color(1.0, 0.5, 0.5), "w": 1.0, "wg": 0.2, "from": 7},
+	"banshee": {"name": "Banshee", "hp": 16.0, "speed": 18.0, "damage": 7.0, "radius": 5.0, "xp": 5, "ai": "wail", "w": 1.5, "from": 7},
+	"necromancer": {"name": "Necromancer", "hp": 26.0, "speed": 14.0, "damage": 0.0, "radius": 6.0, "xp": 8, "ai": "summoner", "w": 1.2, "from": 8},
+	"knight": {"name": "Cairn Guard", "hp": 70.0, "speed": 12.0, "damage": 14.0, "radius": 8.0, "xp": 9, "armor": 0.45, "w": 1.5, "from": 9},
+	# Outdoor foes (the overworld): they appear on the roads, in the woods and on the moor.
+	"crow": {"name": "Carrion Crow", "hp": 4.0, "speed": 34.0, "damage": 3.0, "radius": 4.0, "xp": 1, "sprite": "bat", "tint": Color(0.45, 0.45, 0.55), "ai": "flutter", "w": 0.0, "from": 99},
+	"bandit": {"name": "Road Bandit", "hp": 14.0, "speed": 20.0, "damage": 7.0, "radius": 5.0, "xp": 3, "w": 0.0, "from": 99},
+	"wolf": {"name": "Grey Wolf", "hp": 12.0, "speed": 30.0, "damage": 6.0, "radius": 5.0, "xp": 3, "ai": "charger", "sprite": "hound", "w": 0.0, "from": 99},
+	"drowned": {"name": "The Drowned", "hp": 38.0, "speed": 11.0, "damage": 10.0, "radius": 7.0, "xp": 5, "sprite": "brute", "tint": Color(0.55, 0.9, 0.95), "w": 0.0, "from": 99},
+	"boss": {"name": "The Hollow Knight", "hp": 380.0, "speed": 16.0, "damage": 16.0, "radius": 13.0, "xp": 40},
 }
+
+## The foes a deep fight can pick from at a stage, with their weights.
+static func enemy_pool(st: int) -> Dictionary:
+	var pool := {}
+	for id in ENEMIES:
+		var d: Dictionary = ENEMIES[id]
+		if d.get("from", 99) <= st and d.get("w", 0.0) > 0.0:
+			pool[id] = d.w + d.get("wg", 0.0) * (st - d.from)
+	return pool
 
 # ---------------------------------------------------------------------------
 # EVENTS
