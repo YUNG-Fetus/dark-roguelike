@@ -74,7 +74,7 @@
    "signature_text": "A war dog fights beside you and bites the nearest foe.",
    "gift_name": "Hound of the Dream",
    "low_text": "The hound is solid and loyal: it bites harder.",
-   "high_text": "The hound turns spectral: it passes through foes, its bites frighten them, and at 100 seep a second hound appears.",
+   "high_text": "The hound turns spectral: it passes through foes, its bites frighten them, and when the dream is at its deepest a second hound appears.",
    "signature": {
     "hound": 1
    },
@@ -205,7 +205,7 @@
    "signature_text": "Once per fight, heal 30% of your HP when you drop below 30%.",
    "gift_name": "Burn the Dream",
    "low_text": "Lay on Hands heals 45% instead.",
-   "high_text": "At 67+ seep you release a holy pulse that burns off 30 seep and hurts nearby foes, over and over.",
+   "high_text": "You release a holy pulse that burns some of the dream out of you and hurts nearby foes, over and over.",
    "signature": {
     "layon": 0.3
    },

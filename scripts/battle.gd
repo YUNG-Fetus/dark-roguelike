@@ -1396,10 +1396,9 @@ func _draw_overlay() -> void:
 	if not field:
 		o.draw_rect(Rect2(16, 40, 244, 10), Color.BLACK)
 		o.draw_rect(Rect2(18, 42, 240.0 * Run.xp / Run.xp_to_next, 6), Color("2f9d4c"))
-	# Seep: the dream seeping into the crypt. The class Dream Gift changes below 33 and above 67.
-	o.draw_rect(Rect2(16, 54, 244, 8), Color.BLACK)
-	o.draw_rect(Rect2(18, 56, 240.0 * Run.seep / 100.0, 4), Color("a05ad0") if Run.seep_mode() != "high" else Color("e04ab0"))
-	o.draw_string(font, Vector2(268, 62), "SEEP %d (%s)" % [roundi(Run.seep), Run.seep_mode()], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("c8a0e8"))
+	# The dream is shown, not counted: the deeper it runs, the more the screen bleeds purple.
+	if Run.seep > 33.0:
+		o.draw_rect(Rect2(0, 0, 960, 540), Color(0.55, 0.1, 0.65, (Run.seep - 33.0) / 67.0 * 0.14))
 	var level_text := "LV %d" % Run.level if not field else "LV %d" % Home.world_level()
 	if Run.pending_level_ups > 0:
 		level_text += "   (+%d skill picks after battle)" % Run.pending_level_ups
