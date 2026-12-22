@@ -40,7 +40,7 @@ func _ready() -> void:
 	_build_layout()
 	hub = HubScreens.new(self)
 	gear_screen = EquipmentScreen.new(self, Run)
-	show_start()
+	show_title()
 
 
 # ===========================================================================
@@ -85,7 +85,46 @@ func _build_layout() -> void:
 # SCREENS
 # ===========================================================================
 
-## First screen. A new life starts by picking a class; otherwise go home.
+## The title screen: continue your saved life, or start again from the very first life.
+func show_title() -> void:
+	if world != null:
+		world.teardown()
+		world = null
+	in_expedition = false
+	ui_root.show()
+	Run.clear_run()
+	_clear()
+	side_box.visible = false
+	_title("The Ninth Dimming")
+	_text("A dark crypt lies beneath the village of Embervale, and something below is dreaming.")
+	_text("")
+	var saved := Home.has_save()
+	if saved:
+		Home.load_save()
+		primary = _button(content, "Continue    (%s)" % Home.save_summary(), func():
+			Run.clear_run()
+			hub.show_hub())
+	var new_label := "New game" if saved else "Begin"
+	var new_btn := _button(content, new_label, show_new_game if saved else show_class_select)
+	if not saved:
+		primary = new_btn
+	_text("")
+	_text("Build: %s" % GameData.build_id(), DIM)
+
+
+## Asked before a saved life is thrown away.
+func show_new_game() -> void:
+	_clear()
+	side_box.visible = false
+	_title("Start a new game?")
+	_text("This begins again from the very first life. Your saved life (%s), its gear, gold and everything you have unlocked will be erased." % Home.save_summary())
+	_text("Nothing is erased until you pick a class on the next screen.", DIM)
+	var yes := _button(content, "Yes, start over", show_class_select)
+	yes.modulate = Color(1, 0.7, 0.7)
+	primary = _button(content, "No, go back", show_title)
+
+
+## Back from a screen that used to return straight home (e.g. the upgrade tree).
 func show_start() -> void:
 	if world != null:        # a wiped character starts a fresh world
 		world.teardown()
@@ -93,11 +132,14 @@ func show_start() -> void:
 	if Home.started:
 		hub.show_hub()
 		return
+	show_title()
+
+
+## Pick a class for a brand new first life.
+func show_class_select() -> void:
 	_clear()
-	_title("The Ninth Dimming")
-	_text("A dark crypt lies beneath the village of Embervale, and the sleeping god dreams through its stones. Gear up, descend, and come home with what you can carry.")
-	_heading("Choose your class for this life")
-	_text("Each class plays differently and starts with its own gear. Its Dream Gift changes with the seep (how far the dream has bled into the crypt): one way when the seep is low, another when it is high.", DIM)
+	_title("Choose your class")
+	_text("Each class fights differently and starts with its own gear. Each also has a Dream Gift: a power that changes depending on how deeply the dream has hold of you.", DIM)
 	var row := _row()
 	for id in GameData.classes():
 		var c: Dictionary = GameData.classes()[id]
@@ -105,14 +147,15 @@ func show_start() -> void:
 		var tags: Array = c.home_tags.map(func(t): return GameData.tags()[t])
 		var text := "[b][color=#e0a43a]%s[/color][/b]  [color=#8a8070]%s[/color]\n%s\n\n" % [c.name, c.dnd, c.desc]
 		text += "[color=#e8dcc8][b]%s:[/b] %s[/color]\n\n" % [c.signature_name, c.signature_text]
-		text += "[color=#c8a0e8][b]%s[/b][/color]\n[color=#8fd8ff]Low seep:[/color] %s\n[color=#ff8ad0]High seep:[/color] %s\n\n" % [c.gift_name, c.low_text, c.high_text]
+		text += "[color=#c8a0e8][b]%s[/b][/color]\n[color=#8fd8ff]While the dream is quiet:[/color] %s\n[color=#ff8ad0]When the dream runs deep:[/color] %s\n\n" % [c.gift_name, c.low_text, c.high_text]
 		text += "[color=#8a8070]Starts with: %s. Favours: %s.[/color]" % [w.name, ", ".join(tags)]
 		var card := _rich_card(row, text, TEXT, func():
+			Meta.reset()
 			Home.new_game(id)
 			Run.clear_run()
 			hub.show_hub(), Vector2(205, 400))
 		card.tooltip_text = c.name
-	_text("Build: %s" % GameData.build_id(), DIM)
+	_button(content, "Back", show_title)
 
 
 ## Leave the hub and descend. "danger" is an index into data/hub.json "danger".
@@ -145,7 +188,7 @@ func show_map() -> void:
 	for node_kind in map_choices:
 		var n: Dictionary = GameData.NODES[node_kind]
 		_card(row, n.name, n.desc, n.color, enter_node.bind(node_kind))
-	_text("Seep %d / 100 (%s). It rises as you go deeper; resting at a campfire lowers it. High seep: tougher foes, more xp and better loot." % [roundi(Run.seep), Run.seep_mode()], Color("c8a0e8"))
+	_text(Dream.crypt_mood(Run.seep), Color("c8a0e8"))
 	_button(content, "Equipment", show_gear.bind(show_map))
 
 
@@ -437,7 +480,7 @@ func show_event() -> void:
 	_clear()
 	var ev: Dictionary = GameData.EVENTS.pick_random()
 	_title(ev.title)
-	_text(ev.text)
+	_text(Dream.strip(Dream.warp(ev.text)))
 	var row := _row()
 	for option in ev.options:
 		_card(row, option.label, option.desc, Color("8a60c0"), _choose_event_option.bind(option))
@@ -449,7 +492,7 @@ func _choose_event_option(option: Dictionary) -> void:
 		_clear()
 		_title("Aftermath")
 		_text(option.result)
-		_text("Your oath: %s    Seep: %d" % [Run.oath_name(), roundi(Run.seep)], GOLD)
+		_text("Your oath: %s" % Run.oath_name(), GOLD)
 		primary = _button(content, "Continue", next_stage)
 	else:
 		show_spoils(option.result)
@@ -460,13 +503,13 @@ func show_camp() -> void:
 	_title("Campfire")
 	_text("The flames are warm. What do you do with the night?")
 	var row := _row()
-	_card(row, "Rest", "Heal 45%% of your max HP. The seep falls by %d." % -int(GameData.seep_rules().rest), Color("d9732b"), func():
+	_card(row, "Rest", "Heal 45%% of your max HP. The dream loosens its hold a little.", Color("d9732b"), func():
 		Run.hp = min(Run.stats.max_hp, Run.hp + Run.stats.max_hp * 0.45)
 		Run.change_seep(GameData.seep_rules().rest)
 		next_stage())
 	_card(row, "Sharpen", "+8% damage for the rest of the run.", Color("d9732b"), func():
 		Run.sharpen += 1; Run.refresh(); next_stage())
-	_card(row, "Meditate", "Gain a free skill pick. The seep rises by %d." % int(GameData.seep_rules().meditate), Color("d9732b"), func():
+	_card(row, "Meditate", "Gain a free skill pick. The dream presses closer.", Color("d9732b"), func():
 		Run.pending_level_ups += 1
 		Run.change_seep(GameData.seep_rules().meditate)
 		next_stage())
@@ -596,11 +639,11 @@ func _refresh_side() -> void:
 	else:
 		t = "Gold [color=#e0a43a]%d[/color]\n" % Home.gold
 	t += "HP %d / %d\nDamage/s %.1f    Armor %d    Crit %d%%\n\n" % [ceili(Run.hp), roundi(s.max_hp), s.dps, s.armor, roundi(s.crit * 100)]
-	if in_expedition:    # the dream seeping in: the class Dream Gift depends on it
+	if in_expedition:    # the class Dream Gift: shown only when it is actually doing something
 		var mode := Run.seep_mode()
 		var def := Run.class_def()
-		t += "[color=#c8a0e8]Seep %d / 100 (%s)[/color]\n" % [roundi(Run.seep), mode]
-		t += "[color=#8a8070]%s: %s[/color]\n" % [def.gift_name, def.low_text if mode == "low" else (def.high_text if mode == "high" else "Between low and high: only your signature, %s, is active." % def.signature_name)]
+		if mode != "mid":
+			t += "[color=#c8a0e8]%s[/color]\n[color=#8a8070]%s[/color]\n" % [def.gift_name, def.low_text if mode == "low" else def.high_text]
 	for pos in ["weapon", "offhand"]:
 		if Run.gear.has(pos):
 			var item: Dictionary = Run.gear[pos]

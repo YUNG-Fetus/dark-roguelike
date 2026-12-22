@@ -95,13 +95,10 @@ func _town() -> void:
 	var top := best.slice(0, 3).map(func(e): return "%s %d" % [GameData.grind().skills[e[0]].name, e[1]])
 	m._text("Strongest skills: " + ", ".join(top))
 	m._text("Tip: wear your best gear, eat at the tavern, then take the Expedition Gate. Everything you do on an expedition trains your skills.", DIM)
-	var confirm = m._button(m.content, "Start over (wipes your character)", func():
-		m._button(m.content, "Really wipe everything?", func():
-			Home.reset()
-			Meta.reset()
-			message = ""
-			m.show_start()))
-	confirm.modulate = Color(1, 0.6, 0.6)
+	m._button(m.content, "Exit to title", func():
+		Home.save()
+		message = ""
+		m.show_title())
 
 
 # --- shop --------------------------------------------------------------------
@@ -157,9 +154,8 @@ func _trainer() -> void:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 8)
 		box.add_child(bar)
-		var xp: float = Home.grind_xp.get(id, 0.0)
-		var next := GameData.xp_for_level(level + 1) if level < int(grind.max_level) else 0
-		m._add_label(box, ("%d / %d xp" % [roundi(xp), next]) if next > 0 else "Maxed", 11, DIM)
+		if level >= int(grind.max_level):
+			m._add_label(box, "Maxed", 11, DIM)
 		for line in GameData.describe_effects(def.per_level, level - 1):
 			m._add_label(box, line, 12, Color("e8dcc8"))
 		m._add_label(box, def.desc, 11, DIM)

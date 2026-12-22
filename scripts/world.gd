@@ -28,6 +28,12 @@ var zone := "town"
 var target = null                      # click-to-move destination (Vector2) or null
 var active := true                     # false while a menu, battle or expedition screen is on top
 var talking := false
+var paused := false                    # the pause menu is open
+var _reveal := 0.0                     # characters of the current line shown so far
+var _reveal_done := true               # the whole line is on screen
+var _open_age := 0.0                   # seconds since the dialogue box opened (stops a held key skipping through it)
+var pause_panel: PanelContainer
+var tint: ColorRect
 var in_fight := false
 var current_interact := {}
 var toasts: Array = []                 # [text, color, life]
@@ -80,6 +86,9 @@ func resume() -> void:
 	hud.visible = true
 	active = true
 	talking = false
+	paused = false
+	dialog_panel.visible = false
+	pause_panel.visible = false
 	in_fight = false
 	set_process(true)
 	Run.clear_run()
@@ -199,7 +208,7 @@ func _build_hud() -> void:
 	var lv := VBoxContainer.new()
 	left.add_child(lv)
 	hp_bar = Control.new()
-	hp_bar.custom_minimum_size = Vector2(230, 16)
+	hp_bar.custom_minimum_size = Vector2(230, 22)
 	hp_bar.draw.connect(_draw_hp_bar)
 	lv.add_child(hp_bar)
 	info_label = Label.new()
@@ -285,6 +294,36 @@ func _build_hud() -> void:
 	dialog_choices = VBoxContainer.new()
 	dv.add_child(dialog_choices)
 
+	# The pause menu (Esc).
+	pause_panel = PanelContainer.new()
+	pause_panel.position = Vector2(360, 150)
+	pause_panel.custom_minimum_size = Vector2(240, 0)
+	pause_panel.visible = false
+	hud_root.add_child(pause_panel)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 8)
+	pause_panel.add_child(pv)
+	var pt := Label.new()
+	pt.text = "Paused"
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pt.add_theme_font_size_override("font_size", 20)
+	pt.add_theme_color_override("font_color", Color("e0a43a"))
+	pv.add_child(pt)
+	for entry in [["Resume", _toggle_pause], ["Save game", _save_now], ["Exit to title", _exit_to_title]]:
+		var pb := Button.new()
+		pb.text = entry[0]
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.pressed.connect(entry[1])
+		pv.add_child(pb)
+
+	# A faint colour over the whole screen that grows with the dream.
+	tint = ColorRect.new()
+	tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tint.color = Dream.screen_tint()
+	hud.add_child(tint)
+	hud.move_child(tint, 0)
+
 	# The journal.
 	journal_panel = PanelContainer.new()
 	journal_panel.position = Vector2(120, 40)
@@ -312,13 +351,41 @@ func _draw_hp_bar() -> void:
 	hp_bar.draw_rect(Rect2(2, 2, 226 * frac, 12), Color("8f1d1d"))
 	hp_bar.draw_rect(Rect2(2, 2, 226 * frac, 5), Color("c0392b"))
 	hp_bar.draw_string(ThemeDB.fallback_font, Vector2(8, 13), "%d / %d" % [ceili(Run.hp), roundi(Run.stats.max_hp)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("e8dcc8"))
+	# A thin bar for progress to the next level, instead of xp numbers.
+	var lvl := Home.world_level()
+	var from := Home.world_xp_for(lvl)
+	var span := maxf(1.0, float(Home.world_xp_for(lvl + 1) - from))
+	var xp_frac: float = clampf(float(Home.world_xp - from) / span, 0.0, 1.0) if lvl < 30 else 1.0
+	hp_bar.draw_rect(Rect2(0, 17, 230, 4), Color.BLACK)
+	hp_bar.draw_rect(Rect2(1, 18, 228 * xp_frac, 2), Color("2f9d4c"))
+
+
+func _toggle_pause() -> void:
+	if talking or in_fight:
+		return
+	paused = not paused
+	pause_panel.visible = paused
+	target = null
+
+
+func _save_now() -> void:
+	Home.save()
+	Meta.save()
+	_toast("Game saved.", Color("6fe07f"))
+	Sfx.play("click")
+
+
+func _exit_to_title() -> void:
+	Home.save()
+	paused = false
+	m.show_title()
 
 
 func _update_hud(force := false) -> void:
+	tint.color = Dream.screen_tint()
 	hp_bar.queue_redraw()
 	var lvl := Home.world_level()
-	var next := Home.world_xp_for(lvl + 1)
-	info_label.text = "Level %d (%d/%d xp)    Gold %d\n%s" % [lvl, Home.world_xp, next, Home.gold, WorldData.ZONES[zone].name]
+	info_label.text = "Level %d    Gold %d\n%s" % [lvl, Home.gold, WorldData.ZONES[zone].name]
 	# Quest tracker.
 	var t := ""
 	for id in WorldData.QUESTS:
@@ -371,14 +438,17 @@ func _process(delta: float) -> void:
 	if banner_life > 0.0:
 		banner_life -= delta
 		banner_label.modulate.a = clampf(banner_life, 0.0, 1.0)
-	if active and not talking and not in_fight and not journal_panel.visible:
+	if active and not talking and not paused and not in_fight and not journal_panel.visible:
 		_move_hero(delta)
 		_mobs_step(delta)
 		_regen(delta)
 		_zone_check()
 		_find_interaction()
 	else:
-		prompt_label.text = "" if talking or in_fight else prompt_label.text
+		prompt_label.text = "" if talking or paused or in_fight else prompt_label.text
+	if talking:
+		_open_age += delta
+		_step_reveal(delta)
 	hero.anim += delta
 	_hud_timer -= delta
 	if _hud_timer <= 0.0:
@@ -498,21 +568,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if talking:
-			var idx := -1
-			match event.keycode:
-				KEY_1: idx = 0
-				KEY_2: idx = 1
-				KEY_3: idx = 2
-				KEY_4: idx = 3
-				KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
-					idx = 0 if _choice_rows.size() == 1 else (-2 if _choice_rows.size() == 0 else -1)
-				KEY_ESCAPE:
-					if _choice_rows.size() <= 1:
-						idx = 0 if _choice_rows.size() == 1 else -2
-			if idx >= 0 and idx < _choice_rows.size():
-				_pick(idx)
-			elif idx == -2:
-				_close_dialog()
+			_dialog_key(event.keycode)
+			get_viewport().set_input_as_handled()
+			return
+		if paused:
+			if event.keycode == KEY_ESCAPE:
+				_toggle_pause()
 			get_viewport().set_input_as_handled()
 			return
 		match event.keycode:
@@ -530,9 +591,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if journal_panel.visible:
 					_toggle_journal()
-					get_viewport().set_input_as_handled()
+				elif active and not in_fight:
+					_toggle_pause()
+				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if active and not talking and not in_fight and not journal_panel.visible:
+		if active and not talking and not paused and not in_fight and not journal_panel.visible:
 			target = get_local_mouse_position()
 
 
@@ -1021,7 +1084,7 @@ func _toggle_journal() -> void:
 
 
 func _journal_text() -> String:
-	var t := "[b][color=#e0a43a]Journal[/color][/b]    Level %d, %d xp    Falls: %d\n\n" % [Home.world_level(), Home.world_xp, Home.deaths]
+	var t := "[b][color=#e0a43a]Journal[/color][/b]    Level %d\n\n" % Home.world_level()
 	t += "[b]Quests[/b]\n"
 	var any := false
 	for id in WorldData.QUESTS:
@@ -1034,14 +1097,16 @@ func _journal_text() -> String:
 		t += "[b]%s[/b] (%s)\n[color=#a8a090]%s[/color]\n" % [q.name, tag, q.summary]
 	if not any:
 		t += "[color=#8a8070]None yet. Find Elder Aldric by the Town Hall.[/color]\n"
-	t += "\n[b]Where you stand[/b]\n"
-	var mercy: int = Home.align.mercy
-	var memory: int = Home.align.memory
-	t += "%s (%+d)   and   %s (%+d)\n" % ["Mercy" if mercy >= 0 else "Necessity", mercy, "Memory" if memory >= 0 else "Oblivion", memory]
-	var names := {"synod": "The Synod of the Ninth Ember (Aum-Tessar)", "court": "The Ashen Court (Qeth-Morrow)", "wardens": "The Gravewardens (Halgra)",
-		"choir": "The Choir (Ves-Ithrae)", "companies": "The Free Companies (Gharrun)"}
+	var names := {"synod": "The Synod of the Ninth Ember", "court": "The Ashen Court", "wardens": "The Gravewardens",
+		"choir": "The Choir", "companies": "The Free Companies"}
+	var feelings := {-3: "hate you", -2: "distrust you", -1: "are wary of you", 1: "think well of you", 2: "trust you", 3: "would follow you"}
+	var lines := ""
 	for f in names:
-		t += "%s: %+d\n" % [names[f], int(Home.rep.get(f, 0))]
+		var r := int(Home.rep.get(f, 0))
+		if r != 0:
+			lines += "%s %s.\n" % [names[f], feelings[r]]
+	if lines != "":
+		t += "\n[b]How people see you[/b]\n" + lines
 	t += "\n[color=#8a8070]Controls: W A S D or arrows to walk, click to walk there, E to talk or enter, I for gear, J for this journal, M to mute. Foes that notice you will chase you. Touching them starts a fight.[/color]"
 	return t
 
@@ -1054,16 +1119,25 @@ func _open_dialog(node: Dictionary) -> void:
 	if node.is_empty():
 		return
 	talking = true
+	paused = false
+	pause_panel.visible = false
 	target = null
 	hero.vel = Vector2.ZERO
 	_node = node
-	dialog_panel.visible = true
-	dialog_who.text = node.who
-	dialog_who.visible = node.who != ""
-	dialog_text.text = node.text
+	_open_age = 0.0
+	# Throw the old buttons away at once. (queue_free alone leaves them in the box until the end of
+	# the frame, which made the box too tall and sat it in the wrong place.)
 	for c in dialog_choices.get_children():
+		dialog_choices.remove_child(c)
 		c.queue_free()
-	_choice_rows.clear()
+	dialog_panel.visible = false                       # stay hidden until it is laid out and placed
+	dialog_who.text = Dream.warp_name(node.who)
+	dialog_who.visible = node.who != ""
+	dialog_text.text = Dream.warp(node.text, node.who)
+	dialog_text.visible_characters = 0
+	_reveal = 0.0
+	_reveal_done = false
+	dialog_choices.modulate.a = 0.0
 	var choices: Array = node.choices
 	if choices.is_empty():
 		choices = [{"label": "Close", "next": null, "do": []}]
@@ -1081,37 +1155,103 @@ func _open_dialog(node: Dictionary) -> void:
 		b.disabled = not ok
 		b.focus_mode = Control.FOCUS_NONE
 		var idx := i
-		b.pressed.connect(func(): _pick(idx) if not _choice_rows.is_empty() else _close_dialog())
+		b.pressed.connect(func(): _press_choice(idx))
 		dialog_choices.add_child(b)
+	var border := Dream.border_color()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.05, 0.09, 0.94)
+	style.set_border_width_all(2)
+	style.border_color = border
+	style.set_content_margin_all(10)
+	dialog_panel.add_theme_stylebox_override("panel", style)
 	dialog_panel.size = Vector2(740, 0)
 	_place_dialog.call_deferred()
 
 
-## Keep the dialogue box sitting at the bottom of the screen whatever its height.
+## Sit the box at the bottom of the screen whatever its height, then show it.
 func _place_dialog() -> void:
+	if not talking:
+		return
+	dialog_panel.size = Vector2(740, 0)
 	dialog_panel.position = Vector2(110, 530.0 - dialog_panel.size.y)
+	dialog_panel.visible = true
+
+
+## Words appear a little at a time. The deeper the dream, the slower they drag.
+func _step_reveal(delta: float) -> void:
+	if _reveal_done:
+		return
+	_reveal += delta * Dream.type_speed()
+	var total := dialog_text.get_total_character_count()
+	if _reveal >= total:
+		_finish_reveal()
+	else:
+		dialog_text.visible_characters = int(_reveal)
+
+
+func _finish_reveal() -> void:
+	_reveal_done = true
+	dialog_text.visible_characters = -1
+	dialog_choices.modulate.a = 1.0
+
+
+func _press_choice(i: int) -> void:
+	if not _reveal_done or _open_age < 0.15:
+		_finish_reveal()
+		return
+	if _choice_rows.is_empty():
+		_close_dialog()
+	else:
+		_pick(i)
+
+
+## Keys while someone is talking. The first press only finishes the line; the next one chooses.
+func _dialog_key(keycode: int) -> void:
+	if not _reveal_done:
+		if keycode in [KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_1, KEY_2, KEY_3, KEY_4]:
+			_finish_reveal()
+		return
+	if _open_age < 0.15:
+		return
+	var idx := -1
+	match keycode:
+		KEY_1: idx = 0
+		KEY_2: idx = 1
+		KEY_3: idx = 2
+		KEY_4: idx = 3
+		KEY_E, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+			# With one way forward, any of these takes it. With several, you must choose with 1 to 4.
+			idx = 0 if _choice_rows.size() <= 1 else -1
+		KEY_ESCAPE:
+			if _choice_rows.size() <= 1:
+				idx = 0
+	if idx >= 0:
+		_press_choice(idx)
 
 
 func _pick(i: int) -> void:
-	if i >= _choice_rows.size():
+	if not talking or i >= _choice_rows.size():
 		return
 	var ch: Dictionary = _choice_rows[i]
 	if ch.has("need_gold") and Home.gold < int(ch.need_gold):
 		return
 	Sfx.play("click")
+	_choice_rows = []                                  # a second press cannot pick again while this one runs
 	for action in ch.get("do", []):
 		_do(action)
 	var next = ch.get("next", null)
 	if next is Dictionary:
 		_open_dialog(next)
-	else:
+	elif talking:
 		_close_dialog()
 
 
 func _close_dialog() -> void:
+	if not talking:
+		return
 	talking = false
 	dialog_panel.visible = false
-	_choice_rows.clear()
+	_choice_rows = []
 	Home.save()
 	_update_hud(true)
 
@@ -1126,13 +1266,12 @@ func _do(action: Array) -> void:
 		"done":
 			_finish_quest(action[1])
 		"align":
+			# Who you are becoming is background. Nothing is shown; it changes how people treat you.
 			Home.align[action[1]] = int(Home.align.get(action[1], 0)) + int(action[2])
-			var word: String = {"mercy": ["Necessity", "Mercy"], "memory": ["Oblivion", "Memory"]}[action[1]][1 if action[2] > 0 else 0]
-			_toast("%s leans %s" % ["You", word], Color("c8a0e8"))
 		"rep":
 			Home.rep[action[1]] = clampi(int(Home.rep.get(action[1], 0)) + int(action[2]), -3, 3)
-			var names := {"synod": "the Synod", "court": "the Ashen Court", "wardens": "the Gravewardens", "choir": "the Choir", "companies": "the Free Companies"}
-			_toast("%s %s you" % [names[action[1]].capitalize(), "think better of" if action[2] > 0 else "think worse of"], Color("c8a0e8"))
+			var names := {"synod": "The Synod", "court": "The Ashen Court", "wardens": "The Gravewardens", "choir": "The Choir", "companies": "The Free Companies"}
+			_toast("%s %s of you." % [names[action[1]], "think better" if action[2] > 0 else "think worse"], Color("c8a0e8"))
 		"gold":
 			Home.gold = maxi(0, Home.gold + int(action[1]))
 		"item":
@@ -1166,6 +1305,7 @@ func _finish_quest(id: String) -> void:
 	if int(Home.quests.get(id, 0)) >= 3:
 		return
 	Home.quests[id] = 3
+	Dream.add(Dream.PER_QUEST)
 	var q: Dictionary = WorldData.QUESTS[id]
 	var r: Dictionary = q.reward
 	var lines := []
@@ -1326,6 +1466,7 @@ func _boss_cleanup(id: String) -> void:
 ## You fell in the world: wake in the square, a little poorer. The village remembers.
 func _defeated() -> void:
 	Home.deaths += 1
+	Dream.add(Dream.PER_FALL)
 	var lost := int(Home.gold * 0.15)
 	Home.gold -= lost
 	Home.world_hp = 1.0

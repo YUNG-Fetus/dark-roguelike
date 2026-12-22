@@ -14,7 +14,7 @@ const STASH_CAPACITY := 60
 ## Rings, bracelets, necklaces and charms go into their own pouch so they never crowd the backpack.
 const JEWELRY_CAPACITY := 30
 ## Bumped when the save layout changes. Older saves are upgraded when loaded (see load_save).
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 
 signal changed
 
@@ -40,6 +40,7 @@ var align := {"mercy": 0, "memory": 0}   # + is Mercy / Memory, - is Necessity /
 var world_xp := 0              # xp from fights out in the world
 var world_hp := 1.0            # health as a fraction of max, carried between fights
 var deaths := 0                # times you have fallen (the village remembers)
+var dream := 0.0               # how far the dream has seeped into the world, 0 to 100. Never shown, only felt (see scripts/systems/dream.gd)
 
 
 func _ready() -> void:
@@ -69,6 +70,7 @@ func new_game(chosen_class: String) -> void:
 	world_xp = 0
 	world_hp = 1.0
 	deaths = 0
+	dream = 0.0
 	for entry in GameData.classes()[chosen_class].starter:
 		var item := make_starter_item(entry)
 		gear[Gear.target_position(gear, item)] = item
@@ -374,6 +376,8 @@ func finish_expedition(won: bool, danger_index: int) -> Dictionary:
 	expeditions += 1
 	if not won:
 		deaths += 1
+		Dream.add(Dream.PER_FALL)
+	Dream.add(Dream.PER_EXPEDITION + Run.seep * 0.06)     # the deeper you went, the more it follows you home
 	restock_shop()
 	save()
 	return summary
@@ -390,15 +394,48 @@ func save() -> void:
 			"grind_xp": grind_xp, "shop_stock": shop_stock, "meal": meal,
 			"danger_cleared": danger_cleared, "best_stage": best_stage, "expeditions": expeditions,
 			"flags": flags, "quests": quests, "quest_prog": quest_prog, "rep": rep, "align": align,
-			"world_xp": world_xp, "world_hp": world_hp, "deaths": deaths}))
+			"world_xp": world_xp, "world_hp": world_hp, "deaths": deaths, "dream": dream}))
 
 
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if data is Dictionary:
+	var data := read_save()
+	if not data.is_empty():
 		load_from(data)
+
+
+## The saved game as a dictionary, or {} if there is none (or it cannot be read).
+func read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	return data if data is Dictionary else {}
+
+
+## True when there is a life to continue.
+func has_save() -> bool:
+	var data := read_save()
+	return not data.is_empty() and data.get("started", false) and GameData.classes().has(data.get("class_id", ""))
+
+
+## A short plain line about the saved life, for the title screen.
+func save_summary() -> String:
+	var data := read_save()
+	if data.is_empty() or not GameData.classes().has(data.get("class_id", "")):
+		return ""
+	var cls: String = GameData.classes()[data.class_id].name
+	var lvl := 1
+	var xp := int(data.get("world_xp", 0))
+	while lvl < 30 and xp >= world_xp_for(lvl + 1):
+		lvl += 1
+	return "%s, level %d" % [cls, lvl]
+
+
+func _quests_done() -> int:
+	var n := 0
+	for id in quests:
+		if int(quests[id]) >= 3:
+			n += 1
+	return n
 
 
 ## Read a save dictionary. Old saves (version 1: four gear slots, no class, no
@@ -447,6 +484,8 @@ func load_from(data: Dictionary) -> void:
 	world_xp = int(data.get("world_xp", 0))
 	world_hp = float(data.get("world_hp", 1.0))
 	deaths = int(data.get("deaths", 0))
+	# Older saves had no dream value: guess it from how much has happened.
+	dream = float(data.get("dream", minf(60.0, deaths * Dream.PER_FALL + expeditions * Dream.PER_EXPEDITION + _quests_done() * Dream.PER_QUEST)))
 
 
 # --- world level -------------------------------------------------------------
@@ -492,4 +531,5 @@ func reset() -> void:
 	world_xp = 0
 	world_hp = 1.0
 	deaths = 0
+	dream = 0.0
 	save()
