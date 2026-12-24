@@ -137,8 +137,25 @@ static func make_texture(rows: Array, palette: Dictionary, solid := Color(0, 0, 
 			var ch := row[x]
 			if ch == "." or not palette.has(ch):
 				continue
-			image.set_pixel(x, y, solid if solid.a > 0 else palette[ch])
-	return ImageTexture.create_from_image(image)
+			image.set_pixel(x, y, palette[ch])
+	var fine := HiRes.enhance(image)
+	if solid.a > 0:
+		fine = HiRes.whiten(fine)
+	return ImageTexture.create_from_image(fine)
+
+
+## Sprites are stored with RES times the pixels but are drawn at their old on-screen size.
+const RES := HiRes.RES
+
+
+## Size of a sprite texture in world pixels (not texture pixels).
+static func logical_size(tex: Texture2D) -> Vector2:
+	return tex.get_size() / float(RES)
+
+
+## Draw a sprite with its top-left corner at "at" (in the canvas's current transform).
+static func draw_tex(canvas: CanvasItem, tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
+	canvas.draw_texture_rect(tex, Rect2(at, logical_size(tex)), false, tint)
 
 
 ## Enemy sprite (cached so we only build it once).
@@ -220,7 +237,7 @@ static func hero(outfit: Dictionary, oath: String) -> Texture2D:
 		for x in [6, 9]:
 			image.set_pixel(x, 8, Color("c8d0d8"))
 	_paint_evolution(image, look)
-	_cache[key] = ImageTexture.create_from_image(image)
+	_cache[key] = ImageTexture.create_from_image(HiRes.enhance(image))
 	return _cache[key]
 
 
@@ -281,7 +298,7 @@ static func npc(look: Dictionary) -> Texture2D:
 	if look.get("hood", false):
 		var hc := Color(cape_hex) if cape_hex != "" else tunic
 		_paint_layer(image, LAYERS.hood, {"k": OUTLINE, "X": hc, "x": hc.darkened(0.3), "s": Color("d9b38c"), "E": Color("1a1420")})
-	_cache[key] = ImageTexture.create_from_image(image)
+	_cache[key] = ImageTexture.create_from_image(HiRes.enhance(image))
 	return _cache[key]
 
 
@@ -318,40 +335,81 @@ static func enemy_body(kind: String, rows: int) -> Texture2D:
 ## by the portrait in the side panel). "pos" is the hero's feet.
 ## "swing" rotates the weapon so attacks look like attacks.
 static func draw_hero(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, swing: float,
-		tilt := 0.0, tint := Color.WHITE) -> void:
+		tilt := 0.0, tint := Color.WHITE, phase := -1.0, moving := false) -> void:
 	var tex := hero(Gear.outfit(Run.gear), Run.oath_name())
 	var look := evo_look()
 	if look.tier > 0:
 		_draw_evolution_aura(canvas, pos, scale, look)
 	# "tilt" leans the whole hero (used when they are staggered or fall).
 	canvas.draw_set_transform(pos, tilt, Vector2(scale * facing, scale))
-	canvas.draw_texture(tex, Vector2(-HERO_W / 2.0, -HERO_H), tint)
-	# Weapon: drawn from little rectangles, rotated around the hero's hand.
+	_draw_hero_body(canvas, tex, tint, phase, moving)
+	# Weapon: its own little sprite, rotated around the hero's hand.
 	var weapon: Dictionary = Run.gear.get("weapon", {})
 	var kind: String = weapon.get("type", "sword")
 	var color := Color("aab0b8") if weapon.is_empty() or weapon.rarity == 0 else ItemFactory.rarity_color(weapon)
-	var wood := Color("6b4a2a")
 	var hand := pos + Vector2(5 * facing, -10).rotated(tilt) * scale
 	canvas.draw_set_transform(hand, swing * facing + tilt, Vector2(scale * facing, scale))
-	match kind:
-		"sword":
-			canvas.draw_rect(Rect2(-0.5, -13, 2, 12), color)
-			canvas.draw_rect(Rect2(-2, -1, 5, 1), OUTLINE)
-			canvas.draw_rect(Rect2(0, 0, 1, 3), wood)
-		"axe":
-			canvas.draw_rect(Rect2(0, -13, 1, 16), wood)
-			canvas.draw_rect(Rect2(1, -13, 4, 5), color)
-			canvas.draw_rect(Rect2(4, -14, 1, 7), color.darkened(0.3))
-		"bow":
-			for p in [Vector2(2, -9), Vector2(3, -8), Vector2(4, -7), Vector2(4, -6), Vector2(4, -5),
-					Vector2(4, -4), Vector2(4, -3), Vector2(3, -2), Vector2(2, -1)]:
-				canvas.draw_rect(Rect2(p, Vector2.ONE), wood)
-			canvas.draw_rect(Rect2(1, -8, 1, 7), color)
-		_:
-			canvas.draw_rect(Rect2(0, -15, 1, 18), wood)
-			canvas.draw_rect(Rect2(-1, -18, 3, 3), color)
-	_draw_offhand(canvas, pos, scale, facing, tilt)
+	_draw_prop(canvas, WEAPON_ROWS.get(kind, WEAPON_ROWS.staff), color, tint)
+	_draw_offhand(canvas, pos, scale, facing, tilt, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+
+## The hero is drawn in three parts so they can move on their own: the torso breathes (and heaves when
+## walking), and each leg lifts and swings in turn.
+static func _draw_hero_body(canvas: CanvasItem, tex: Texture2D, tint: Color, phase: float, moving: bool) -> void:
+	if phase < 0.0:
+		canvas.draw_texture_rect(tex, Rect2(-HERO_W / 2.0, -HERO_H, HERO_W, HERO_H), false, tint)
+		return
+	var split := 15.0                       # the row where the hips are
+	var w2 := float(tex.get_width())
+	var h2 := float(tex.get_height())
+	var sp := split * RES
+	var stride := sin(phase * 14.0) if moving else 0.0
+	var squash := 1.0 + (0.05 * absf(stride) - 0.015 if moving else 0.03 * sin(phase * 3.0))
+	var torso := split * squash
+	canvas.draw_texture_rect_region(tex, Rect2(-HERO_W / 2.0 + (stride * 0.3 if moving else 0.0), -HERO_H + split - torso, HERO_W, torso),
+		Rect2(0, 0, w2, sp), tint)
+	for side in 2:
+		var ph := stride * (1.0 if side == 0 else -1.0) if moving else 0.0
+		var lift := maxf(0.0, ph) * 1.0
+		var dx := ph * 0.5
+		canvas.draw_texture_rect_region(tex, Rect2(-HERO_W / 2.0 + side * HERO_W / 2.0 + dx, -HERO_H + split - lift, HERO_W / 2.0, HERO_H - split),
+			Rect2(side * w2 / 2.0, sp, w2 / 2.0, h2 - sp), tint)
+
+
+## Weapons and off-hand items: small sprites with the same letters as everything else.
+## "X"/"x" are the item's rarity colour (light, dark), "b" wood, "s" steel, "y" gold.
+## The first entry is where the hand holds it (column, row).
+const WEAPON_ROWS := {
+	"sword": [Vector2(3, 14), "...k...", "..kXk..", "..kXk..", "..kXxk.", "..kXxk.", "..kXxk.", "..kXxk.", "..kXxk.",
+		"..kXxk.", "..kXxk.", "..kXxk.", ".kkkkkk", ".kyyyyk", "...kbk.", "...kbk.", "...kbk.", "...kkk."],
+	"axe": [Vector2(4, 12), "...kkkk.", "..kXXXXk", "..kXXXxk", "..kXXxxk", "..kXXxk.", "...kkbk.", "....kbk.", "....kbk.",
+		"....kbk.", "....kbk.", "....kbk.", "....kbk.", "....kbk.", "....kbk.", "....kkk."],
+	"bow": [Vector2(4, 6), "sbk...", "s.bk..", "s..bk.", "s..bk.", "s...bk", "s...bk", "s...bk", "s...bk", "s..bk.",
+		"s..bk.", "s.bk..", "sbk..."],
+	"staff": [Vector2(2, 13), ".kkk.", "kXXXk", "kXxXk", ".kkk.", ".kbk.", ".kbk.", ".kbk.", ".kbk.", ".kbk.", ".kbk.",
+		".kbk.", ".kbk.", ".kbk.", ".kbk.", ".kbk.", ".kbk.", ".kkk."],
+}
+const OFFHAND_ROWS := {
+	"shield": [Vector2(3, 4), ".kkkkk.", "kXXXXXk", "kXxxxXk", "kXxyxXk", "kXxxxXk", "kXXXXXk", ".kXXXk.", "..kXk..", "...k..."],
+	"quiver": [Vector2(2, 6), ".w.w.", ".k.k.", "kbbbk", "kbbBk", "kbbbk", "kbBbk", "kbbbk", "kbbbk", "kbbBk", ".kbk.", "..k.."],
+	"spellbook": [Vector2(3, 4), "kkkkkkk", "kXXXXXk", "kXxyxXk", "kXyyyXk", "kXxyxXk", "kXXXXXk", "kwwwwwk", "kkkkkkk"],
+	"lantern": [Vector2(2, 3), ".kkk.", "k.k.k", "kwwwk", "kwoyk", "kwoyk", "kwwwk", ".kkk."],
+	"other": [Vector2(2, 2), ".kkk.", "kXXXk", "kXxXk", "kXXXk", ".kkk."],
+}
+
+
+## Draw one prop sprite with its hand-hold at the origin of the current transform.
+static func _draw_prop(canvas: CanvasItem, entry: Array, color: Color, tint: Color) -> void:
+	var key := "prop_%s_%s" % [str(entry).md5_text().substr(0, 10), color.to_html(false)]
+	if not _cache.has(key):
+		var rows: Array = entry.slice(1)
+		var pal := {"k": OUTLINE, "X": color, "x": color.darkened(0.35), "b": Color("6b4a2a"), "B": Color("4a331c"),
+			"s": Color("c8ccd4"), "y": Color("d8b04a"), "w": Color("dfe3ea"), "o": Color("ff7a2a")}
+		_cache[key] = make_texture(rows, pal)
+	var tex: Texture2D = _cache[key]
+	var hold: Vector2 = entry[0]
+	canvas.draw_texture_rect(tex, Rect2(-hold, logical_size(tex)), false, tint)
 
 
 ## A glow behind the hero and sparks circling them: stronger and more colourful the further you have evolved.
@@ -374,29 +432,12 @@ static func _draw_evolution_aura(canvas: CanvasItem, pos: Vector2, scale: float,
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
-## The off-hand item (shield, quiver, spellbook, ...) held in the other hand, drawn from rectangles.
-static func _draw_offhand(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, tilt: float) -> void:
+## The off-hand item (shield, quiver, spellbook, ...) held in the other hand.
+static func _draw_offhand(canvas: CanvasItem, pos: Vector2, scale: float, facing: float, tilt: float, tint: Color) -> void:
 	var off: Dictionary = Run.gear.get("offhand", {})
 	if off.is_empty():
 		return
 	var color := ItemFactory.rarity_color(off)
 	var hand := pos + Vector2(-6 * facing, -9).rotated(tilt) * scale
 	canvas.draw_set_transform(hand, tilt, Vector2(scale * facing, scale))
-	match off.type:
-		"shield":
-			canvas.draw_rect(Rect2(-3, -4, 5, 8), OUTLINE)
-			canvas.draw_rect(Rect2(-2, -3, 3, 6), color)
-			canvas.draw_rect(Rect2(-1, -1, 1, 2), color.lightened(0.4))
-		"quiver":
-			canvas.draw_rect(Rect2(1, -9, 3, 9), Color("6b4a2a"))
-			canvas.draw_rect(Rect2(1, -11, 1, 2), Color("dfe3ea"))
-			canvas.draw_rect(Rect2(3, -11, 1, 2), Color("dfe3ea"))
-		"spellbook":
-			canvas.draw_rect(Rect2(-3, -3, 5, 6), OUTLINE)
-			canvas.draw_rect(Rect2(-2, -2, 3, 4), color)
-		"lantern":
-			canvas.draw_rect(Rect2(-2, -3, 4, 4), Color("d8d2bc"))
-			canvas.draw_rect(Rect2(-1, -2, 1, 1), Color("ff7a2a"))
-		_:
-			canvas.draw_rect(Rect2(-2, -3, 4, 5), OUTLINE)
-			canvas.draw_rect(Rect2(-1, -2, 2, 3), color)
+	_draw_prop(canvas, OFFHAND_ROWS.get(off.type, OFFHAND_ROWS.other), color, tint)

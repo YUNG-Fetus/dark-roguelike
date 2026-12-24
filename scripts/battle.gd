@@ -1198,7 +1198,7 @@ func _nearest(pos: Vector2, exclude := {}) -> Dictionary:
 # ===========================================================================
 
 func _draw() -> void:
-	draw_texture(floor_texture, Vector2.ZERO)
+	draw_texture_rect(floor_texture, Rect2(Vector2.ZERO, ARENA), false)
 	for d in decals:
 		draw_rect(Rect2(d.pos, d.size), d.color)
 
@@ -1248,11 +1248,11 @@ func _draw_hero() -> void:
 		return   # blink when hit
 	# Animation: breathe when idle, bounce and sway when walking, lunge forward on an attack.
 	var t: float = hero.anim
-	var bob := sin(t * 14.0) * 1.0 if hero.moving else sin(t * 3.0) * 0.5
+	var bob := -absf(sin(t * 14.0)) * 0.8 if hero.moving else 0.0
 	var sway := 0.0     # (rotating chunky pixels makes them shimmer, so no sway)
 	var lunge: float = clamp(-hero.swing, 0.0, 1.3) * 2.5 * hero.facing
 	var tint := Color(1.0, 0.55, 0.55) if hero.invuln > 0.15 else Color.WHITE   # red flash when hurt
-	PixelArt.draw_hero(self, _snap(hero.pos + Vector2(lunge, bob)), 1.0, hero.facing, hero.swing, hero.tilt * hero.facing + sway, tint)
+	PixelArt.draw_hero(self, _snap(hero.pos + Vector2(lunge, bob)), 1.0, hero.facing, hero.swing, hero.tilt * hero.facing + sway, tint, hero.anim, hero.moving)
 
 
 ## Snap to the screen's pixel grid (3 screen pixels per arena pixel) so slow movement glides instead of stepping.
@@ -1270,7 +1270,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	var sprite_kind := _sprite(e.type)
 	var scale: float = ENEMY_SCALE * (2.0 if e.boss else 1.0)
 	var tex := PixelArt.enemy(sprite_kind, e.flash > 0.0)
-	var size := tex.get_size()
+	var size := PixelArt.logical_size(tex)
 	# Animation per kind: bats flap, brutes lumber, everything bobs as it walks.
 	var d_ai: String = GameData.ENEMIES[e.type].get("ai", "")
 	var bob := sin(e.phase) * 2.0 - 4.0 if d_ai == "flutter" else absf(sin(e.phase * 0.5)) * -1.2
@@ -1301,8 +1301,10 @@ func _draw_enemy(e: Dictionary) -> void:
 	elif e.mutated:            # high seep: the dream has warped this one
 		tint = Color(1.0, 0.72, 1.0)
 	var flip: float = e.face
-	draw_set_transform(_snap(e.pos + recoil + lunge + Vector2(0, bob)), sway, Vector2(scale * flip, scale))
-	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)
+	# Squash and stretch: stomping as it walks, stretching long as it leaps at you.
+	var k := 0.045 * sin(e.phase * 2.0) + 0.12 * clampf(e.atk_t / 0.2, 0.0, 1.0)
+	draw_set_transform(_snap(e.pos + recoil + lunge + Vector2(0, bob)), sway, Vector2(scale * flip * (1.0 - k * 0.6), scale * (1.0 + k)))
+	draw_texture_rect(tex, Rect2(Vector2(-size.x / 2.0, -size.y + 1), size), false, tint)
 	draw_set_transform(Vector2.ZERO)
 	if e.hp < e.max_hp or e.elite:
 		var w := 30.0 if e.boss else 14.0
@@ -1314,18 +1316,18 @@ func _draw_enemy(e: Dictionary) -> void:
 
 func _draw_corpse(c: Dictionary) -> void:
 	var tex: Texture2D = c.texture
-	var size := tex.get_size()
+	var size := PixelArt.logical_size(tex)
 	draw_set_transform(c.pos, c.angle, Vector2(c.scale * (-1.0 if c.flip else 1.0), c.scale))
 	var alpha: float = min(1.0, c.fade) if c.has("fade") else 1.0
-	draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), Color(0.75, 0.7, 0.7, alpha))
+	draw_texture_rect(tex, Rect2(Vector2(-size.x / 2.0, -size.y + 1), size), false, Color(0.75, 0.7, 0.7, alpha))
 	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_head(h: Dictionary) -> void:
 	var tex: Texture2D = h.texture
-	var size := tex.get_size()
+	var size := PixelArt.logical_size(tex)
 	draw_set_transform(h.pos + Vector2(0, -h.height - size.y * h.scale / 2.0), h.angle, Vector2(h.scale, h.scale))
-	draw_texture(tex, -size / 2.0)
+	draw_texture_rect(tex, Rect2(-size / 2.0, size), false)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -1557,32 +1559,13 @@ func _draw_patch(pt: Dictionary) -> void:
 
 ## A dark flagstone floor, with the odd crack, bone and old stain.
 func _make_floor() -> Texture2D:
-	var img := Image.create_empty(int(ARENA.x), int(ARENA.y), false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7 + Run.stage
 	# Fights out in the world are fought on the ground of that place.
 	var pal := [Color("171220"), Color("1b1525"), Color("14101c"), Color("0f0b15"), Color("0a070e")]
 	match opts.get("floor", ""):
 		"grass": pal = [Color("1d2c1a"), Color("22331e"), Color("182614"), Color("101a0e"), Color("0b120a")]
 		"ash": pal = [Color("262220"), Color("2c2724"), Color("201c1b"), Color("161312"), Color("0e0c0b")]
 		"ruin": pal = [Color("1a2028"), Color("1e2630"), Color("161b22"), Color("0f1318"), Color("080b0f")]
-	for ty in range(0, int(ARENA.y), 16):
-		for tx in range(0, int(ARENA.x), 16):
-			var v := rng.randf()
-			var base: Color = pal[0] if v < 0.5 else (pal[1] if v < 0.8 else pal[2])
-			img.fill_rect(Rect2i(tx, ty, 16, 16), base)
-			img.fill_rect(Rect2i(tx, ty, 16, 1), pal[3])
-			img.fill_rect(Rect2i(tx, ty, 1, 16), pal[3])
-			if rng.randf() < 0.12:
-				img.fill_rect(Rect2i(tx + 3 + rng.randi() % 8, ty + 3 + rng.randi() % 8, 3, 2), Color("241a2e"))
-			if rng.randf() < 0.05:   # an old bone
-				img.fill_rect(Rect2i(tx + 4 + rng.randi() % 6, ty + 6 + rng.randi() % 6, 4, 1), Color("4a4438"))
-			if rng.randf() < 0.06:   # an old stain
-				img.fill_rect(Rect2i(tx + 2 + rng.randi() % 8, ty + 2 + rng.randi() % 8, 5, 3), Color("2a0c12"))
-	# Dark border walls.
-	img.fill_rect(Rect2i(0, 0, int(ARENA.x), 8), pal[4])
-	img.fill_rect(Rect2i(0, int(ARENA.y) - 3, int(ARENA.x), 3), pal[4])
-	return ImageTexture.create_from_image(img)
+	return Scenery.arena_floor(ARENA, pal, 7 + Run.stage)
 
 
 ## A soft black circle-edge that we centre on the hero.
