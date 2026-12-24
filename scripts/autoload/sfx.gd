@@ -213,6 +213,74 @@ func _build_music(track: String) -> void:
 			buf[(start + i) % total] += v * env * 0.16
 		if s % 8 == 7:
 			await get_tree().process_frame
+	# More voices, layered under the organ so each track sounds like a small ensemble instead of one instrument.
+	var fight: bool = def.drum == 2
+	# Choir: a breathy "ahh" pad on the upper two chord notes, an octave up, swelling over two bars at a time.
+	for bar in 4:
+		var chord2: Array = def.chords[bar]
+		var cf := [a1 * 4.0 * pow(2.0, float(chord2[1]) / 12.0), a1 * 4.0 * pow(2.0, float(chord2[2]) / 12.0)]
+		var cbase := bar * bar_len
+		for i in bar_len:
+			var t := float(i) / MUSIC_RATE
+			var vib := 1.0 + sin(t * 4.6) * 0.004
+			var x := 0.0
+			for f in cf:
+				for h in range(1, 5):
+					var hf: float = f * h
+					var w := exp(-pow((hf - 750.0) / 450.0, 2.0)) + 0.6 * exp(-pow((hf - 1150.0) / 350.0, 2.0))
+					x += sin(TAU * hf * vib * t + float(h) * 1.7) * w
+			var swell := pow(sin(PI * float(i) / bar_len), 2.0)
+			buf[(cbase + i) % total] += x * swell * 0.05
+			if i % 8000 == 7999:
+				await get_tree().process_frame
+	# Bass: a soft plucked sub-note on the chord's root, twice a bar (every other beat in a fight).
+	for bar in 4:
+		var bf := a1 * pow(2.0, float(def.chords[bar][0]) / 12.0)
+		for hit in (8 if fight else 2):
+			var bstart := bar * bar_len + int(float(hit) / (8.0 if fight else 2.0) * bar_len)
+			for i in int(0.9 * MUSIC_RATE):
+				var t := float(i) / MUSIC_RATE
+				var env := minf(1.0, t * 80.0) * exp(-t * (5.0 if fight else 2.6))
+				buf[(bstart + i) % total] += (sin(TAU * bf * t) + 0.35 * sin(TAU * bf * 2.0 * t + 0.4)) * env * 0.3
+			await get_tree().process_frame
+	# Harp: plucked arpeggios climbing and falling through each chord.
+	var arp_every := 1 if fight else 2
+	for s in range(0, steps, arp_every):
+		var chord3: Array = def.chords[s / 8]
+		var order := [0, 1, 2, 1]
+		var note: int = int(chord3[order[(s / arp_every) % 4]]) + 24
+		var hf2 := a1 * pow(2.0, float(note) / 12.0)
+		var hstart := int(s * eighth * MUSIC_RATE)
+		for i in int(1.4 * MUSIC_RATE):
+			var t := float(i) / MUSIC_RATE
+			var env := minf(1.0, t * 300.0) * exp(-t * 4.5)
+			buf[(hstart + i) % total] += (sin(TAU * hf2 * t) + 0.4 * sin(TAU * hf2 * 2.0 * t) * exp(-t * 6.0) + 0.15 * sin(TAU * hf2 * 3.0 * t)) * env * 0.07
+		if s % 4 == 0:
+			await get_tree().process_frame
+	# Flute and bells: the melody again, a breathy flute an octave up, and cold glassy bells on every second note.
+	var note_no := 0
+	for s in steps:
+		var n2: int = def.melody[s]
+		if n2 < 0:
+			continue
+		note_no += 1
+		var f2 := a1 * pow(2.0, float(n2 + 12) / 12.0)
+		var fstart := int(s * eighth * MUSIC_RATE)
+		var flen := int(minf(eighth * 3.0, 2.5) * MUSIC_RATE)
+		for i in flen:
+			var t := float(i) / MUSIC_RATE
+			var env := minf(1.0, t * 9.0) * exp(-t * 1.6) * minf(1.0, (flen - i) / 2000.0)
+			var vib2 := sin(TAU * f2 * t + sin(t * 5.5) * 0.18 * minf(1.0, t * 2.0))
+			buf[(fstart + i) % total] += (vib2 + 0.12 * sin(vib2 * 2.0) + _noise() * 0.05) * env * 0.09
+		if note_no % 2 == 0:
+			var bellf := f2 * 2.0
+			for i in int(2.2 * MUSIC_RATE):
+				var t := float(i) / MUSIC_RATE
+				var benv := minf(1.0, t * 400.0) * exp(-t * 2.2)
+				var bell := sin(TAU * bellf * t + 1.8 * exp(-t * 3.0) * sin(TAU * bellf * 3.5 * t))
+				buf[(fstart + i) % total] += bell * benv * 0.07
+		if s % 4 == 3:
+			await get_tree().process_frame
 	# Drums: nothing for the quiet places, a far-off thump in the crypt, slow low war drums in a fight.
 	if def.drum > 0:
 		var every := 8 if def.drum == 1 else 4
