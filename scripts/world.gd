@@ -116,58 +116,16 @@ func _tile_center(t: Vector2i) -> Vector2:
 
 func _make_ground() -> void:
 	var bases := {WorldData.GRASS: Color("38492b"), WorldData.ROAD: Color("6a5840"), WorldData.PLAZA: Color("575260"),
-		WorldData.ASH: Color("47423f"), WorldData.RUIN: Color("45464e"), WorldData.DEAD: Color("55502f"), WorldData.BRIDGE: Color("6b4a2a"),
+		WorldData.ASH: Color("47423f"), WorldData.RUIN: Color("45464e"), WorldData.DEAD: Color("4a4630"), WorldData.BRIDGE: Color("6b4a2a"),
 		WorldData.WATER: Color("25455f")}
+	var names := {WorldData.GRASS: "grass", WorldData.ROAD: "road", WorldData.PLAZA: "plaza", WorldData.ASH: "ash",
+		WorldData.RUIN: "ruin", WorldData.DEAD: "dead", WorldData.BRIDGE: "bridge", WorldData.WATER: "water"}
 	for kind in bases:
 		ground_tex[kind] = []
 		for variant in 4:
-			ground_tex[kind].append(_ground_image(kind, variant, bases[kind], 0))
+			ground_tex[kind].append(Scenery.ground(names[kind], variant, bases[kind], 0))
 	for f in 2:
-		water_tex.append(_ground_image(WorldData.WATER, 0, bases[WorldData.WATER], f + 1))
-
-
-func _ground_image(kind: int, variant: int, base: Color, frame: int) -> ImageTexture:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = kind * 1000 + variant * 31 + frame * 7
-	var img := Image.create_empty(T, T, false, Image.FORMAT_RGBA8)
-	img.fill(base)
-	for i in 26:
-		var x := rng.randi() % T
-		var y := rng.randi() % T
-		var shade := rng.randf_range(-0.07, 0.09)
-		img.set_pixel(x, y, base.lightened(shade) if shade > 0 else base.darkened(-shade))
-	match kind:
-		WorldData.PLAZA:     # cobbles
-			for i in T:
-				img.set_pixel(i, 7, base.darkened(0.18))
-				img.set_pixel(7 if i < 8 else 15, i, base.darkened(0.18))
-		WorldData.ROAD:      # pebbles
-			for i in 5:
-				var px := rng.randi() % (T - 1)
-				var py := rng.randi() % (T - 1)
-				img.set_pixel(px, py, base.lightened(0.2))
-				img.set_pixel(px + 1, py, base.darkened(0.2))
-		WorldData.WATER:
-			for i in 3:
-				var y := (rng.randi() % (T - 2)) + 1
-				var x := (rng.randi() % 8) + frame * 3
-				for k in 5:
-					img.set_pixel((x + k) % T, y, base.lightened(0.28))
-		WorldData.BRIDGE:
-			for y in [3, 7, 11, 15]:
-				for x in T:
-					img.set_pixel(x, y % T, base.darkened(0.3))
-		WorldData.RUIN:
-			if variant % 2 == 0:
-				for i in 7:
-					img.set_pixel((3 + i) % T, (2 + i * 2) % T, base.darkened(0.3))
-		WorldData.GRASS:
-			if variant == 0:      # a tuft
-				img.set_pixel(5, 8, Color("5a7a3a"))
-				img.set_pixel(6, 7, Color("5a7a3a"))
-			if variant == 2:      # a flower
-				img.set_pixel(10, 5, Color("d8d870"))
-	return ImageTexture.create_from_image(img)
+		water_tex.append(Scenery.ground("water", 0, bases[WorldData.WATER], f + 1))
 
 
 func _ground_for_tile(x: int, y: int) -> Texture2D:
@@ -611,7 +569,7 @@ func _draw() -> void:
 	var y1 := mini(WorldData.H - 1, int((c.y + VIEW.y) / T) + 1)
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
-			draw_texture(_ground_for_tile(x, y), Vector2(x * T, y * T))
+			draw_texture_rect(_ground_for_tile(x, y), Rect2(x * T, y * T, T, T), false)
 	# Everything with height, sorted by its feet so things in front cover things behind.
 	var objs: Array = []
 	for y in range(y0, y1 + 3):
@@ -674,31 +632,25 @@ func _draw_vignette(c: Vector2) -> void:
 func _draw_tree(t: Vector2i) -> void:
 	var base := Vector2(t.x * T + T / 2.0, t.y * T + T)
 	var z := WorldData.zone_at(t)
-	var seed_v := (t.x * 31 + t.y * 17) % 5
-	draw_rect(Rect2(base + Vector2(-5, -1), Vector2(10, 2)), Color(0, 0, 0, 0.3))
+	var seed_v := (t.x * 31 + t.y * 17) % 3
+	var style := "green"
 	if z == "moor" or z == "chapel" or z == "stair":       # bare, twisted trees
-		var bark := Color("3a2f2a")
-		draw_rect(Rect2(base + Vector2(-1, -16), Vector2(3, 16)), bark)
-		draw_rect(Rect2(base + Vector2(-5, -14 - seed_v % 2), Vector2(4, 2)), bark)
-		draw_rect(Rect2(base + Vector2(2, -18), Vector2(5, 2)), bark)
-		draw_rect(Rect2(base + Vector2(-4, -20), Vector2(2, 5)), bark)
-		draw_rect(Rect2(base + Vector2(5, -21), Vector2(2, 4)), bark)
-		return
-	var dark := z == "greywood"
-	draw_rect(Rect2(base + Vector2(-2, -9), Vector2(4, 9)), Color("4a3320"))
-	var leaf := Color("1f3a22") if dark else Color("2d5a2a")
-	var leaf2 := Color("2b4f2c") if dark else Color("3f7a38")
-	draw_circle(base + Vector2(0, -16), 9.0, leaf)
-	draw_circle(base + Vector2(-5, -12), 6.0, leaf)
-	draw_circle(base + Vector2(5, -12), 6.0, leaf)
-	draw_circle(base + Vector2(-2 + seed_v % 3, -18), 5.0, leaf2)
+		style = "bare"
+	elif z == "greywood":
+		style = "dark"
+	draw_rect(Rect2(base + Vector2(-8, -2), Vector2(16, 4)), Color(0, 0, 0, 0.26))
+	draw_rect(Rect2(base + Vector2(-5, -1.5), Vector2(10, 3)), Color(0, 0, 0, 0.2))
+	# Leaves stir a little in the wind: a one-pixel lean that changes slowly.
+	var sway := 0.0 if style == "bare" else roundf(sin(clock * 1.1 + t.x * 0.7 + t.y * 0.3) * 0.6) * 0.5
+	draw_texture_rect(Scenery.tree(style, seed_v), Rect2(base + Vector2(-Scenery.TREE_W / 2.0 + sway, -Scenery.TREE_H + 1.5), Vector2(Scenery.TREE_W, Scenery.TREE_H)), false)
 
 
 func _draw_rock(t: Vector2i) -> void:
 	var base := Vector2(t.x * T + T / 2.0, t.y * T + T - 2)
-	draw_rect(Rect2(base + Vector2(-6, -7), Vector2(12, 8)), Color("5a5a64"))
-	draw_rect(Rect2(base + Vector2(-5, -9), Vector2(8, 3)), Color("6e6e7a"))
-	draw_rect(Rect2(base + Vector2(1, -3), Vector2(5, 4)), Color("45454e"))
+	var z := WorldData.zone_at(t)
+	var mossy := z == "greywood" or z == "chapel" or z == "fields"
+	draw_rect(Rect2(base + Vector2(-7, -2), Vector2(14, 3)), Color(0, 0, 0, 0.25))
+	draw_texture_rect(Scenery.rock(mossy, (t.x * 5 + t.y * 3) % 3), Rect2(base + Vector2(-8, -13), Vector2(16, 14)), false)
 
 
 func _draw_building(b: Dictionary) -> void:
@@ -708,23 +660,17 @@ func _draw_building(b: Dictionary) -> void:
 	var w := r.size.x * T
 	var h := r.size.y * T
 	draw_rect(Rect2(x - 2, y + h - 3, w + 4, 6), Color(0, 0, 0, 0.3))
-	draw_rect(Rect2(x, y + 14, w, h - 14), b.wall)
-	draw_rect(Rect2(x, y, w, 26), b.roof)
-	draw_rect(Rect2(x - 3, y + 22, w + 6, 5), (b.roof as Color).darkened(0.3))
-	for i in int(w / 12.0):
-		draw_rect(Rect2(x + 4 + i * 12, y + 3, 6, 2), (b.roof as Color).lightened(0.15))
-	# Windows (warm light) and the door.
+	draw_texture_rect(Scenery.building(b), Rect2(x - Scenery.BUILDING_PAD.x, y - Scenery.BUILDING_PAD.y, w + 6, h + 16), false)
+	# Windows: a warm flickering light behind panes and a cross of lead.
 	var door := WorldData.building_door(b)
 	for i in r.size.x:
 		var wx := x + i * T
-		if r.position.x + i == door.x:
-			draw_rect(Rect2(wx + 1, y + h - 22, T - 2, 22), Color("1a1218"))
-			draw_rect(Rect2(wx + 2, y + h - 21, T - 4, 21), Color("2b2018"))
-			draw_rect(Rect2(wx + 11, y + h - 11, 2, 2), Color("e0a43a"))
-		elif i % 2 == 0:
-			draw_rect(Rect2(wx + 3, y + 34, 10, 9), Color("1a1218"))
+		if r.position.x + i != door.x and i % 2 == 0:
 			var flick := 0.8 + 0.2 * sin(clock * 3.0 + i)
-			draw_rect(Rect2(wx + 4, y + 35, 8, 7), Color(0.95 * flick, 0.7 * flick, 0.28))
+			draw_rect(Rect2(wx + 3, y + 34, 10, 9), Color(0.95 * flick, 0.7 * flick, 0.28))
+			draw_rect(Rect2(wx + 3, y + 34, 10, 2), Color(0.7 * flick, 0.42 * flick, 0.16))
+			draw_rect(Rect2(wx + 7.5, y + 34, 1, 9), Color("2b2018"))
+			draw_rect(Rect2(wx + 3, y + 38, 10, 1), Color("2b2018"))
 	var font := ThemeDB.fallback_font
 	draw_string_outline(font, Vector2(x, y - 4), b.name, HORIZONTAL_ALIGNMENT_CENTER, w, 9, 4, Color.BLACK)
 	draw_string(font, Vector2(x, y - 4), b.name, HORIZONTAL_ALIGNMENT_CENTER, w, 9, Color("e8dcc8"))
@@ -733,16 +679,12 @@ func _draw_building(b: Dictionary) -> void:
 func _draw_gate() -> void:
 	var x := 33 * T
 	var y := 6 * T
-	draw_rect(Rect2(x, y, 7 * T, 3 * T), Color("34303c"))
-	draw_rect(Rect2(x, y, 7 * T, 8), Color("4a4656"))
-	for i in 7:
-		draw_rect(Rect2(x + i * T + 2, y + 10, 12, 4), Color("2a2630"))
-	# The arch with a violet glow of the dream.
+	draw_texture_rect(Scenery.gate(), Rect2(x, y, 7 * T, 3 * T), false)
+	# The violet glow of the dream spills out of the arch.
 	var cx := 36 * T + T / 2.0
-	draw_rect(Rect2(cx - 14, y + 14, 28, 34), Color("0c0812"))
-	draw_circle(Vector2(cx, y + 14), 14.0, Color("0c0812"))
 	var pulse := 0.5 + 0.5 * sin(clock * 2.0)
-	draw_rect(Rect2(cx - 10, y + 24, 20, 24), Color(0.5, 0.2, 0.7, 0.25 + 0.15 * pulse))
+	draw_rect(Rect2(cx - 11, y + 22, 22, 26), Color(0.5, 0.2, 0.7, 0.22 + 0.16 * pulse))
+	draw_rect(Rect2(cx - 7, y + 30, 14, 18), Color(0.7, 0.4, 0.95, 0.12 + 0.12 * pulse))
 	var font := ThemeDB.fallback_font
 	draw_string_outline(font, Vector2(x, y - 4), "The Weeping Stair  (to the crypt)", HORIZONTAL_ALIGNMENT_CENTER, 7 * T, 9, 4, Color.BLACK)
 	draw_string(font, Vector2(x, y - 4), "The Weeping Stair  (to the crypt)", HORIZONTAL_ALIGNMENT_CENTER, 7 * T, 9, Color("c8a0e8"))
@@ -759,15 +701,32 @@ func _draw_poi(poi: Dictionary) -> void:
 				var glow := 0.5 + 0.5 * sin(clock * 2.2)
 				draw_rect(Rect2(p + Vector2(-5, -5), Vector2(10, 4)), Color(0.95, 0.5, 0.2, 0.25 + 0.2 * glow))
 			else:
-				var f := 1.0 + 0.3 * sin(clock * 11.0 + p.x)
-				draw_rect(Rect2(p + Vector2(-3, -9 * f), Vector2(6, 9 * f)), Color("e8602a"))
-				draw_rect(Rect2(p + Vector2(-1.5, -6 * f), Vector2(3, 6 * f)), Color("ffd45a"))
-				draw_circle(p + Vector2(0, -4), 14.0, Color(1.0, 0.55, 0.2, 0.08))
+				# Crossed logs, three layers of flame, and sparks that drift up and fade.
+				draw_rect(Rect2(p + Vector2(-8, -2), Vector2(16, 4)), Color(0, 0, 0, 0.3))
+				draw_rect(Rect2(p + Vector2(-7, -3), Vector2(14, 2.5)), Color("3a2616"))
+				draw_rect(Rect2(p + Vector2(-7, -3), Vector2(14, 1)), Color("5a3c22"))
+				draw_rect(Rect2(p + Vector2(-5, -1), Vector2(10, 2)), Color("2a1a0e"))
+				var f := 1.0 + 0.25 * sin(clock * 11.0 + p.x) + 0.1 * sin(clock * 17.0)
+				draw_circle(p + Vector2(0, -5), 18.0, Color(1.0, 0.5, 0.2, 0.07))
+				draw_rect(Rect2(p + Vector2(-4, -9 * f), Vector2(8, 9 * f)), Color("c0431f"))
+				draw_rect(Rect2(p + Vector2(-3, -11 * f), Vector2(5, 11 * f)), Color("e8702a"))
+				draw_rect(Rect2(p + Vector2(-1.5, -7 * f), Vector2(3, 7 * f)), Color("ffd45a"))
+				for i in 3:
+					var t := fmod(clock * 0.9 + i * 0.37 + p.x * 0.01, 1.0)
+					var sp := p + Vector2(sin(clock * 3.0 + i * 2.0) * 3.0, -8.0 - t * 16.0)
+					draw_rect(Rect2(sp, Vector2(1, 1)), Color(1.0, 0.7, 0.3, 1.0 - t))
 		"chest":
 			var opened: bool = Home.flags.get("chest_" + poi.id, false)
-			draw_rect(Rect2(p + Vector2(-6, -9), Vector2(12, 9)), Color("5a3a1e"))
+			draw_rect(Rect2(p + Vector2(-7, -1), Vector2(14, 3)), Color(0, 0, 0, 0.3))
+			draw_rect(Rect2(p + Vector2(-7, -10), Vector2(14, 10)), Color("1a1008"))
+			draw_rect(Rect2(p + Vector2(-6, -9), Vector2(12, 8)), Color("5a3a1e"))
 			draw_rect(Rect2(p + Vector2(-6, -9), Vector2(12, 3)), Color("7a5a2e") if not opened else Color("2a1a0e"))
-			draw_rect(Rect2(p + Vector2(-1, -7), Vector2(2, 3)), Color("e0a43a"))
+			draw_rect(Rect2(p + Vector2(-6, -9), Vector2(12, 1)), Color("9a7a44") if not opened else Color("3a2a1e"))
+			draw_rect(Rect2(p + Vector2(-6, -6), Vector2(12, 1)), Color("2a1a0e"))
+			draw_rect(Rect2(p + Vector2(-5, -9), Vector2(1.5, 8)), Color("3a3640"))        # iron bands
+			draw_rect(Rect2(p + Vector2(3.5, -9), Vector2(1.5, 8)), Color("3a3640"))
+			draw_rect(Rect2(p + Vector2(-1.5, -7.5), Vector2(3, 3.5)), Color("e0a43a"))     # lock
+			draw_rect(Rect2(p + Vector2(-0.5, -6.5), Vector2(1, 1.5)), Color("2a1a0e"))
 			if not opened:
 				var glint := 0.5 + 0.5 * sin(clock * 3.0 + p.x)
 				draw_rect(Rect2(p + Vector2(4, -12), Vector2(2, 2)), Color(1, 0.9, 0.5, glint))
@@ -797,7 +756,7 @@ func _draw_npc(id: String) -> void:
 	draw_rect(Rect2(p + Vector2(-5, -1), Vector2(10, 3)), Color(0, 0, 0, 0.35))
 	var s := 0.8 if d.get("small", false) else 1.0
 	draw_set_transform(p + Vector2(0, bob), 0.0, Vector2(s * (1.0 if hero.pos.x >= p.x else -1.0), s))
-	draw_texture(tex, Vector2(-8, -24))
+	draw_texture_rect(tex, Rect2(-8, -24, 16, 24), false)
 	draw_set_transform(Vector2.ZERO)
 	var mark := _npc_marker(id)
 	if mark != "":
@@ -852,9 +811,10 @@ func _draw_mob(mob: Dictionary) -> void:
 		var off := Vector2((i - (shown - 1) / 2.0) * 9.0, (i % 2) * 3.0 if shown > 1 else 0.0)
 		var bob := absf(sin(clock * 5.0 + i * 2.0 + mob.pos.x * 0.1)) * -1.5 if mob.state == "chase" else 0.0
 		var flip := -1.0 if hero.pos.x < mob.pos.x else 1.0
-		var size := tex.get_size()
-		draw_set_transform(mob.pos + off + Vector2(0, bob), 0.0, Vector2(scale_v * flip, scale_v))
-		draw_texture(tex, Vector2(-size.x / 2.0, -size.y + 1), tint)
+		var size := PixelArt.logical_size(tex)
+		var k := 0.05 * sin(clock * (10.0 if mob.state == "chase" else 2.5) + i * 1.7)
+		draw_set_transform(mob.pos + off + Vector2(0, bob), 0.0, Vector2(scale_v * flip * (1.0 - k * 0.6), scale_v * (1.0 + k)))
+		draw_texture_rect(tex, Rect2(Vector2(-size.x / 2.0, -size.y + 1), size), false, tint)
 		draw_set_transform(Vector2.ZERO)
 	if mob.elite or mob.boss != "":
 		draw_circle(mob.pos + Vector2(0, -8), 14.0 if mob.boss == "" else 24.0, Color(1, 0.4, 0.2, 0.14))
@@ -874,8 +834,8 @@ func _draw_mob(mob: Dictionary) -> void:
 func _draw_hero() -> void:
 	draw_rect(Rect2(hero.pos + Vector2(-5, -1), Vector2(10, 3)), Color(0, 0, 0, 0.4))
 	var t: float = hero.anim
-	var bob := sin(t * 14.0) * 1.0 if hero.moving else sin(t * 2.5) * 0.4
-	PixelArt.draw_hero(self, (hero.pos + Vector2(0, bob)).round(), 1.0, hero.facing, 0.3)
+	var bob := -absf(sin(t * 14.0)) * 0.8 if hero.moving else 0.0
+	PixelArt.draw_hero(self, (hero.pos + Vector2(0, bob)).round(), 1.0, hero.facing, 0.3, 0.0, Color.WHITE, t, hero.moving)
 
 
 # ===========================================================================

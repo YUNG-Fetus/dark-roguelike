@@ -1,5 +1,10 @@
 # Art wishlist (replacing the placeholders)
 
+**Update (Dec 2026):** all art now goes through `scripts/systems/hires.gd` (sprites get 4x the pixels, smoothed edges,
+thin outlines, top-left lighting and a muted palette) and `scripts/systems/scenery.gd` (ground, trees, rocks, houses,
+the gate and the arena floor are painted by code at the same finer resolution, Loop Hero style). Real hand-drawn art
+can still replace any of it later; textures are stored at `HiRes.RES` (2) times their on-screen size.
+
 Everything on screen is currently drawn by code in `scripts/systems/pixel_art.gd`.
 Target style: **16-bit pixel art, grimdark**. Hero is 16x24 px today and drawn
 3x on screen; real art can be larger (32x48) as long as every layer shares one size and anchor point.
