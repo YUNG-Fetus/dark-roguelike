@@ -138,17 +138,19 @@ func _wav(bytes: PackedByteArray, rate: int, loop: bool) -> AudioStreamWAV:
 # MUSIC
 # ---------------------------------------------------------------------------
 
-## Each track: bpm, a drone note, a chord loop (semitones above A1), a melody (semitone or -1 = rest, 8th notes),
-## and whether it has a drum.
+## Dark dungeon synth. Each track: bpm (slow), a drone note, a chord loop (semitones above A1, 4 bars),
+## a sparse melody (semitone or -1 = rest, 32 eighth notes), a drum style (0 none, 1 distant thump, 2 war drum)
+## and "bright" (how open the pad's filter is). Cold detuned pads, a thin organ lead, a long cavernous echo and a
+## crunchy 7-bit finish for the lo-fi cassette feel.
 const TRACKS := {
-	"world": {"bpm": 62, "root": 0, "chords": [[0, 7, 12], [-4, 3, 8], [-2, 5, 10], [-5, 2, 7]],
-		"melody": [24, -1, 27, -1, 31, -1, 27, 24, 22, -1, 24, -1, 27, -1, -1, -1, 19, -1, 22, -1, 26, -1, 22, 19, 17, -1, 19, -1, -1, -1, -1, -1], "drum": 0, "bright": 0.5},
-	"town": {"bpm": 70, "root": 3, "chords": [[0, 7, 12], [5, 12, 17], [3, 10, 15], [7, 14, 19]],
-		"melody": [28, -1, 31, 28, 26, -1, 24, -1, 28, -1, 31, -1, 33, 31, 28, -1, 26, -1, 28, -1, 24, -1, -1, -1, 19, -1, 21, 24, 26, -1, -1, -1], "drum": 0, "bright": 0.8},
-	"battle": {"bpm": 112, "root": 0, "chords": [[0, 7, 12], [0, 7, 12], [-2, 5, 10], [-4, 3, 8]],
-		"melody": [24, 24, -1, 27, 24, -1, 22, -1, 24, 24, -1, 27, 29, -1, 27, -1, 24, 24, -1, 27, 24, -1, 22, -1, 20, -1, 22, -1, 24, -1, -1, -1], "drum": 1, "bright": 0.6},
-	"crypt": {"bpm": 84, "root": -2, "chords": [[0, 6, 12], [-1, 5, 11], [0, 6, 12], [-3, 3, 9]],
-		"melody": [-1, -1, 30, -1, -1, -1, 29, -1, -1, -1, 27, -1, -1, -1, -1, -1, -1, -1, 30, -1, -1, -1, 33, -1, -1, -1, 32, -1, -1, -1, -1, -1], "drum": 1, "bright": 0.4},
+	"world": {"bpm": 46, "root": 0, "chords": [[0, 7, 15], [-4, 3, 12], [-2, 5, 14], [-5, 2, 10]],
+		"melody": [24, -1, -1, 27, -1, -1, 31, -1, 29, -1, -1, -1, 27, -1, -1, -1, 22, -1, -1, 26, -1, -1, 29, -1, 27, -1, -1, -1, 24, -1, -1, -1], "drum": 0, "bright": 0.45},
+	"town": {"bpm": 52, "root": 3, "chords": [[0, 7, 15], [5, 12, 19], [3, 10, 15], [-2, 5, 14]],
+		"melody": [27, -1, 31, -1, 34, -1, 31, -1, 29, -1, 27, -1, -1, -1, -1, -1, 26, -1, 29, -1, 31, -1, 29, -1, 27, -1, -1, -1, -1, -1, -1, -1], "drum": 0, "bright": 0.6},
+	"battle": {"bpm": 72, "root": 0, "chords": [[0, 7, 12], [0, 6, 12], [-2, 5, 10], [-4, 3, 8]],
+		"melody": [24, 27, 24, 31, 24, 27, 24, 30, 24, 27, 24, 31, 24, 27, 22, 26, 22, 25, 22, 29, 22, 25, 22, 28, 20, 24, 20, 27, 20, 24, 19, 22], "drum": 2, "bright": 0.7},
+	"crypt": {"bpm": 54, "root": -2, "chords": [[0, 6, 12], [-1, 5, 11], [0, 6, 13], [-3, 3, 9]],
+		"melody": [-1, -1, -1, 30, -1, -1, -1, -1, 29, -1, -1, -1, -1, -1, -1, -1, -1, -1, 33, -1, -1, -1, -1, -1, 32, -1, -1, -1, 30, -1, -1, -1], "drum": 1, "bright": 0.35},
 }
 
 
@@ -165,59 +167,86 @@ func _build_music(track: String) -> void:
 	buf.resize(total)
 	var a1 := 55.0 * pow(2.0, float(def.root) / 12.0)
 	var bar_len := total / 4
-	var done_frames := 0
-	# Drone and chord pad: a bar each.
+	var seconds := float(total) / MUSIC_RATE
+	# Drone: a cold low tone that runs the whole loop (whole cycles so the loop has no click).
+	var drone_f := roundf(a1 * 0.5 * seconds) / seconds
+	for i in total:
+		var t := float(i) / MUSIC_RATE
+		buf[i] += (sin(TAU * drone_f * t) * 0.3 + sin(TAU * drone_f * 2.0 * t) * 0.08) * (0.85 + 0.15 * sin(TAU * t / seconds))
+		if i % 20000 == 19999:
+			await get_tree().process_frame
+	# Pad: detuned saw "strings" through a soft low-pass, swelling in and out over each bar.
+	var cutoff := 0.03 + 0.07 * float(def.bright)
 	for bar in 4:
 		var chord: Array = def.chords[bar]
 		var base := bar * bar_len
+		var freqs := []
+		for c in chord:
+			freqs.append(a1 * 2.0 * pow(2.0, float(c) / 12.0))
+		var lp := 0.0
 		for i in bar_len:
 			var t := float(i) / MUSIC_RATE
-			var env := minf(1.0, t * 3.0) * minf(1.0, float(bar_len - i) / (MUSIC_RATE * 0.4))
-			var v := sin(TAU * a1 * pow(2.0, float(chord[0]) / 12.0) * t) * 0.34
-			v += sin(TAU * a1 * 2.0 * pow(2.0, float(chord[1]) / 12.0) * t + sin(t * 2.0)) * 0.12 * def.bright
-			v += sin(TAU * a1 * 2.0 * pow(2.0, float(chord[2]) / 12.0) * t) * 0.1 * def.bright
-			buf[base + i] += v * env * 0.5
-			if i % 10000 == 9999:
+			var x := 0.0
+			for f in freqs:
+				x += fposmod(f * t, 1.0) * 2.0 - 1.0
+				x += fposmod(f * 1.006 * t + 0.3, 1.0) * 2.0 - 1.0
+			lp += cutoff * (x / 6.0 - lp)
+			var pos := float(i) / bar_len
+			var env := sin(PI * pos)
+			env = sqrt(env)
+			buf[(base + i) % total] += lp * env * 0.55
+			if i % 12000 == 11999:
 				await get_tree().process_frame
-	# Melody: plucked notes, one every eighth.
+	# Lead: a thin hollow organ, slow to start, with a wobble, ringing over the loop's end.
 	for s in steps:
 		var n: int = def.melody[s]
 		if n < 0:
 			continue
 		var f := a1 * pow(2.0, float(n) / 12.0)
 		var start := int(s * eighth * MUSIC_RATE)
-		var len := int(minf(eighth * 3.2, 1.2) * MUSIC_RATE)
+		var len := int(minf(eighth * 4.0, 3.0) * MUSIC_RATE)
 		for i in len:
-			if start + i >= total:
-				break
 			var t := float(i) / MUSIC_RATE
-			var env := exp(-t * 3.2) * minf(1.0, t * 90.0)
-			buf[start + i] += (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t) + 0.12 * sin(TAU * f * 3.0 * t)) * env * 0.17
+			var env := minf(1.0, t * 14.0) * exp(-t * (1.1 if def.drum == 2 else 0.8))
+			var ph := TAU * f * t + sin(t * 5.0) * 0.05
+			var v := sin(ph) + 0.5 * sin(ph * 2.0) * 0.5 + 0.28 * sin(ph * 3.0)
+			buf[(start + i) % total] += v * env * 0.16
 		if s % 8 == 7:
 			await get_tree().process_frame
-	# Drums: a low thud on every beat and a rim click on the off-beats for the fast tracks.
+	# Drums: nothing for the quiet places, a far-off thump in the crypt, slow low war drums in a fight.
 	if def.drum > 0:
-		for s in steps:
-			if s % 2 == 0:
-				var start := int(s * eighth * MUSIC_RATE)
-				var hard: bool = s % 4 == 0
-				for i in int(0.18 * MUSIC_RATE):
-					if start + i >= total:
-						break
-					var t := float(i) / MUSIC_RATE
-					buf[start + i] += sin(TAU * (60.0 - 160.0 * t) * t) * exp(-t * 18.0) * (0.5 if hard else 0.22)
-			elif s % 4 == 3:
-				var start := int(s * eighth * MUSIC_RATE)
-				for i in int(0.05 * MUSIC_RATE):
-					if start + i >= total:
-						break
-					buf[start + i] += (randf() * 2.0 - 1.0) * exp(-float(i) / MUSIC_RATE * 60.0) * 0.12
-	# A soft echo, then to 16-bit.
-	var delay := int(eighth * 3.0 * MUSIC_RATE)
+		var every := 8 if def.drum == 1 else 4
+		for s in range(0, steps, every):
+			var start := int(s * eighth * MUSIC_RATE)
+			var big: bool = (s % (every * 2)) == 0
+			for i in int(0.45 * MUSIC_RATE):
+				var t := float(i) / MUSIC_RATE
+				var amp := (0.55 if big else 0.32) * (0.6 if def.drum == 1 else 1.0)
+				buf[(start + i) % total] += sin(TAU * (48.0 + 70.0 * exp(-t * 14.0)) * t) * exp(-t * 7.0) * amp
+			await get_tree().process_frame
+	# A cavernous echo: four long feedback delays, run twice round the loop so it wraps cleanly.
+	var delays := [int(0.37 * MUSIC_RATE), int(0.53 * MUSIC_RATE), int(0.71 * MUSIC_RATE), int(0.97 * MUSIC_RATE)]
+	var gains := [0.3, 0.26, 0.22, 0.18]
+	var wet := PackedFloat32Array()
+	wet.resize(total)
+	for pass_no in 2:
+		for i in total:
+			var v := buf[i]
+			for k in 4:
+				v += wet[(i - delays[k] + total) % total] * gains[k]
+			wet[i] = v
+			if i % 30000 == 29999:
+				await get_tree().process_frame
+	# Normalise, crush to about 7 bits for the lo-fi grit, add a little tape hiss, then to 16-bit.
+	var peak := 0.001
+	for i in total:
+		peak = maxf(peak, absf(wet[i]))
 	var bytes := PackedByteArray()
 	bytes.resize(total * 2)
 	for i in total:
-		var v := buf[i] + buf[(i - delay + total) % total] * 0.3
+		var v := wet[i] / peak * 0.8
+		v = roundf(v * 60.0) / 60.0
+		v += (randf() * 2.0 - 1.0) * 0.006
 		bytes.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 26000.0))
 		if i % 40000 == 0:
 			await get_tree().process_frame
