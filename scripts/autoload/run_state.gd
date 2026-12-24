@@ -69,8 +69,8 @@ func begin_expedition(danger: int) -> void:
 func clear_run() -> void:
 	class_id = Home.class_id
 	seep = float(GameData.seep_rules().start)
-	skills = {}
-	evolutions = {}
+	skills = Home.world_skills.duplicate()       # picks from world level-ups carry over
+	evolutions = Home.world_evos.duplicate()
 	level = 1
 	darkness = 0
 	sharpen = 0
