@@ -402,6 +402,8 @@ func _process(delta: float) -> void:
 		_regen(delta)
 		_zone_check()
 		_find_interaction()
+		if Home.pending_world_picks() > 0 or not Home.pending_world_evos().is_empty():
+			_offer_picks()
 	else:
 		prompt_label.text = "" if talking or paused or in_fight else prompt_label.text
 	if talking:
@@ -414,6 +416,14 @@ func _process(delta: float) -> void:
 		_update_hud()
 	_update_cam(false)
 	queue_redraw()
+
+
+## A level-up (or evolution milestone) is waiting: show the skill cards, then walk on.
+func _offer_picks() -> void:
+	active = false
+	Sfx.play("levelup")
+	suspend()
+	m.show_world_picks(m.enter_world)
 
 
 func _update_cam(snap: bool) -> void:
@@ -508,7 +518,7 @@ func _move_hero(delta: float) -> void:
 		else:
 			dir = to.normalized()
 	hero.invuln -= delta
-	var speed: float = 62.0 * Run.stats.move_speed / 34.0
+	var speed: float = 110.0 * Run.stats.move_speed / 34.0
 	var want: Vector2 = dir.normalized() * speed
 	hero.vel = hero.vel.lerp(want, minf(1.0, delta * 14.0))
 	hero.moving = hero.vel.length() > 8.0

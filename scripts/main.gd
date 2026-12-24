@@ -303,6 +303,26 @@ func after_level_ups(next: Callable) -> void:
 		next.call()
 
 
+## Skill cards (and evolutions) earned by levelling up out in the world. They stay with you
+## in the world and are saved; "done" is called when the last one is chosen.
+func show_world_picks(done: Callable) -> void:
+	var n: int = Home.pending_world_picks()
+	var evos: Array = Home.pending_world_evos()
+	Run.clear_run()
+	Run.pending_level_ups = n
+	Run.pending_evolutions = evos.duplicate()
+	Run.rerolls = int(Meta.bonus("rerolls")) + 1
+	ui_root.show()
+	after_level_ups(func():
+		Home.world_skills = Run.skills.duplicate()
+		Home.world_evos = Run.evolutions.duplicate()
+		Home.world_picks += n
+		for t in evos:
+			Home.world_evo_tiers.append(t)
+		Home.save()
+		done.call())
+
+
 func show_level_up(next: Callable) -> void:
 	_clear()
 	level_callback = next

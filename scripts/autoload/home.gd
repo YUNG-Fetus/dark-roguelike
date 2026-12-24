@@ -37,6 +37,10 @@ var quests := {}               # quest id -> 1 active, 2 ready to hand in, 3 don
 var quest_prog := {}           # quest id -> array of progress numbers, one per objective
 var rep := {}                  # faction id -> -3 .. 3
 var align := {"mercy": 0, "memory": 0}   # + is Mercy / Memory, - is Necessity / Oblivion
+var world_skills := {}          # skills picked on world level-ups
+var world_evos := {}            # evolutions picked on world level-ups
+var world_picks := 0            # world level-up skill picks already taken
+var world_evo_tiers: Array = [] # evolution tiers already taken
 var world_xp := 0              # xp from fights out in the world
 var world_hp := 1.0            # health as a fraction of max, carried between fights
 var deaths := 0                # times you have fallen (the village remembers)
@@ -68,6 +72,10 @@ func new_game(chosen_class: String) -> void:
 	rep = {}
 	align = {"mercy": 0, "memory": 0}
 	world_xp = 0
+	world_skills = {}
+	world_evos = {}
+	world_picks = 0
+	world_evo_tiers = []
 	world_hp = 1.0
 	deaths = 0
 	dream = 0.0
@@ -394,6 +402,7 @@ func save() -> void:
 			"grind_xp": grind_xp, "shop_stock": shop_stock, "meal": meal,
 			"danger_cleared": danger_cleared, "best_stage": best_stage, "expeditions": expeditions,
 			"flags": flags, "quests": quests, "quest_prog": quest_prog, "rep": rep, "align": align,
+			"world_skills": world_skills, "world_evos": world_evos, "world_picks": world_picks, "world_evo_tiers": world_evo_tiers,
 			"world_xp": world_xp, "world_hp": world_hp, "deaths": deaths, "dream": dream}))
 
 
@@ -482,6 +491,14 @@ func load_from(data: Dictionary) -> void:
 	rep = data.get("rep", {})
 	align = data.get("align", {"mercy": 0, "memory": 0})
 	world_xp = int(data.get("world_xp", 0))
+	world_skills = {}
+	for id in data.get("world_skills", {}):
+		world_skills[id] = int(data.world_skills[id])      # (JSON hands back floats)
+	world_evos = data.get("world_evos", {})
+	world_picks = int(data.get("world_picks", 0))
+	world_evo_tiers = []
+	for t in data.get("world_evo_tiers", []):
+		world_evo_tiers.append(int(t))
 	world_hp = float(data.get("world_hp", 1.0))
 	deaths = int(data.get("deaths", 0))
 	# Older saves had no dream value: guess it from how much has happened.
@@ -499,6 +516,20 @@ func world_level() -> int:
 	while lv < 30 and world_xp >= world_xp_for(lv + 1):
 		lv += 1
 	return lv
+
+## Skill picks owed for world levels already reached.
+func pending_world_picks() -> int:
+	return maxi(0, world_level() - 1 - world_picks)
+
+
+## Evolution tiers owed (offered at the same levels as in the crypt).
+func pending_world_evos() -> Array:
+	var out: Array = []
+	for m in GameData.milestones():
+		if world_level() >= int(m.level) and not int(m.tier) in world_evo_tiers:
+			out.append(int(m.tier))
+	return out
+
 
 ## Gain world xp. Returns true if that was a level up.
 func gain_world_xp(amount: int) -> bool:
